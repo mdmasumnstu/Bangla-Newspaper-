@@ -109,7 +109,24 @@ fun NewspaperDetailScreen(
     val favoriteIds by viewModel.favoriteNewspaperIds.collectAsStateWithLifecycle()
     val articles by viewModel.activeNewspaperArticles.collectAsStateWithLifecycle()
 
-    val newspaper = NewspaperDataSource.getById(newspaperId) ?: return
+    val newspaper = NewspaperDataSource.getById(newspaperId)
+    if (newspaper == null) {
+        BackHandler(onBack = onBack)
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+                Text(
+                    text = if (isBn) "পত্রিকাটি খুঁজে পাওয়া যায়নি" else "Newspaper not found",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(onClick = onBack) {
+                    Text(if (isBn) "ফিরে যান" else "Go Back")
+                }
+            }
+        }
+        return
+    }
     val webUrlOverride by viewModel.activeWebUrlOverride.collectAsStateWithLifecycle()
     val targetNewsUrl = webUrlOverride ?: newspaper.websiteUrl
     val isFavorite = favoriteIds.contains(newspaper.id)
@@ -378,7 +395,6 @@ fun NewspaperDetailScreen(
                             settings.apply {
                                 javaScriptEnabled = true
                                 domStorageEnabled = true
-                                databaseEnabled = true
                                 loadWithOverviewMode = true
                                 useWideViewPort = true
                                 setSupportZoom(true)
@@ -386,8 +402,8 @@ fun NewspaperDetailScreen(
                                 displayZoomControls = false
                                 cacheMode = WebSettings.LOAD_DEFAULT
                                 mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                                allowFileAccess = true
-                                allowContentAccess = true
+                                allowFileAccess = false
+                                allowContentAccess = false
                                 javaScriptCanOpenWindowsAutomatically = true
                                 setSupportMultipleWindows(true)
                                 mediaPlaybackRequiresUserGesture = false
@@ -442,8 +458,16 @@ fun NewspaperDetailScreen(
                                 }
 
                                 override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-                                    // Crucial for Bangladesh Govt (.gov.bd) and local media with intermediate SSL chain issues
-                                    handler?.proceed()
+                                    val failingHost = error?.url?.let {
+                                        try { Uri.parse(it).host } catch (_: Exception) { null }
+                                    }
+                                    // Some official Bangladesh Government (.gov.bd) domains have legacy/intermediate certificates
+                                    if (failingHost != null && (failingHost.endsWith(".gov.bd") || failingHost.endsWith("bangladesh.gov.bd"))) {
+                                        handler?.proceed()
+                                    } else {
+                                        handler?.cancel()
+                                        hasError = true
+                                    }
                                 }
 
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -787,7 +811,7 @@ fun NewspaperDetailScreen(
     DisposableEffect(Unit) {
         onDispose {
             try {
-                webViewInstance?.clearCache(false) // clear RAM cache and prune disk cache entries
+                webViewInstance?.clearCache(true) // clear RAM and disk cache to keep storage clean
                 webViewInstance?.destroy()
             } catch (_: Exception) {}
         }

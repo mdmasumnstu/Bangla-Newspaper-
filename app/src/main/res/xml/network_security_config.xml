@@ -1,9 +1,32 @@
-<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true">
+    <!-- By default, all network communication requires HTTPS with system CA certificates -->
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
-            <certificates src="user" />
         </trust-anchors>
     </base-config>
+
+    <!-- Specific legacy regional and government newspaper servers that may not yet support HTTPS -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">gov.bd</domain>
+        <domain includeSubdomains="true">bangladesh.gov.bd</domain>
+        <domain includeSubdomains="true">dainiksambad.net</domain>
+        <domain includeSubdomains="true">syandanpatrika.com</domain>
+        <domain includeSubdomains="true">desherkatha.com</domain>
+        <domain includeSubdomains="true">ganadabi.in</domain>
+        <domain includeSubdomains="true">manbhumsambad.com</domain>
+        <domain includeSubdomains="true">ekdin.in</domain>
+        <domain includeSubdomains="true">samagya.in</domain>
+        <domain includeSubdomains="true">tripurakhabar.com</domain>
+        <domain includeSubdomains="true">tripurabhabishyat.com</domain>
+        <domain includeSubdomains="true">songbadmanthan.com</domain>
+        <domain includeSubdomains="true">banglalive.com</domain>
+        <domain includeSubdomains="true">abasar.net</domain>
+        <domain includeSubdomains="true">srishtisandhan.com</domain>
+        <domain includeSubdomains="true">kaurab.com</domain>
+        <domain includeSubdomains="true">hatpakha.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>

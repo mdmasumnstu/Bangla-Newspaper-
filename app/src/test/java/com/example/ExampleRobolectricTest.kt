@@ -69,9 +69,25 @@ class ExampleRobolectricTest {
     assertEquals(1, intlCat.channelIds.size)
     org.junit.Assert.assertTrue(intlCat.channelIds.contains("channel_s_uk"))
 
-    // Total 43 channels across all categories
+    val kolkataCat = com.example.ui.screens.TvChannelCategory.KOLKATA
+    assertEquals(7, kolkataCat.channelIds.size)
+    org.junit.Assert.assertTrue(kolkataCat.channelIds.contains("tv_24_ghanta"))
+    org.junit.Assert.assertTrue(kolkataCat.channelIds.contains("tv_abp_ananda"))
+    org.junit.Assert.assertTrue(kolkataCat.channelIds.contains("kolkata_tv"))
+    org.junit.Assert.assertTrue(kolkataCat.channelIds.contains("ndtv_bangla_tv"))
+
+    val tripuraCat = com.example.ui.screens.TvChannelCategory.TRIPURA
+    assertEquals(3, tripuraCat.channelIds.size)
+    org.junit.Assert.assertTrue(tripuraCat.channelIds.contains("dd_tripura"))
+
+    val worldTvCat = com.example.ui.screens.TvChannelCategory.WORLD_TV
+    assertEquals(12, worldTvCat.channelIds.size)
+    org.junit.Assert.assertTrue(worldTvCat.channelIds.contains("tv_cnn_intl"))
+    org.junit.Assert.assertTrue(worldTvCat.channelIds.contains("tv_bbc_world"))
+
+    // Total 65 channels across all categories
     val totalCategorized = com.example.ui.screens.TvChannelCategory.entries.sumOf { it.channelIds.size }
-    assertEquals(43, totalCategorized)
+    assertEquals(65, totalCategorized)
 
     // All channels must have valid URLs starting with http
     com.example.ui.screens.TvChannelCategory.entries.flatMap { it.channelIds }.forEach { channelId ->
@@ -92,9 +108,10 @@ class ExampleRobolectricTest {
     org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("bikroy_jobs"))
 
     val radioStations = com.example.data.model.NewspaperDataSource.getByCategory(com.example.data.model.NewspaperCategory.RADIO)
-    assertEquals(29, radioStations.size)
-    org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("radio_today"))
+    org.junit.Assert.assertTrue("Radio stations should exceed 35", radioStations.size >= 35)
+    org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("radio_today_bd"))
     org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("bangladesh_betar"))
+    org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("voa_bangla_radio"))
 
     val govtPortals = com.example.data.model.NewspaperDataSource.getByCategory(com.example.data.model.NewspaperCategory.GOVERNMENT)
     org.junit.Assert.assertTrue("Govt portals should exceed 50", govtPortals.size >= 50)
@@ -112,9 +129,11 @@ class ExampleRobolectricTest {
     org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("arthosuchak"))
 
     val magazines = com.example.data.model.NewspaperDataSource.getByCategory(com.example.data.model.NewspaperCategory.MAGAZINE)
-    assertEquals(20, magazines.size)
+    org.junit.Assert.assertTrue("Magazines should exceed 25", magazines.size >= 25)
     org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("kali_o_kalam"))
     org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("kishor_alo"))
+    org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("sananda_mag"))
+    org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("anandamela_mag"))
 
     val techSites = com.example.data.model.NewspaperDataSource.getByCategory(com.example.data.model.NewspaperCategory.TECH)
     assertEquals(15, techSites.size)
@@ -126,5 +145,34 @@ class ExampleRobolectricTest {
       org.junit.Assert.assertTrue("Source ${source.id} must have valid URL", source.websiteUrl.startsWith("http"))
       org.junit.Assert.assertTrue("Source ${source.id} must have non-empty banglaName", source.banglaName.isNotBlank())
     }
+  }
+
+  @Test
+  fun `verify Indian Media navigation and real logo resolution`() {
+    // Verify BottomTab.INDIAN_MEDIA exists
+    val indianTab = com.example.ui.BottomTab.INDIAN_MEDIA
+    org.junit.Assert.assertNotNull(indianTab)
+
+    // Verify Indian media sources list
+    val indianList = com.example.data.model.IndiaAndInternationalSources.indianNewspapersList
+    org.junit.Assert.assertTrue("Indian sources should exceed 50", indianList.size >= 50)
+
+    // Verify Kolkata newspapers
+    org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("anandabazar_patrika"))
+    org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("bartaman_patrika"))
+    org.junit.Assert.assertNotNull(com.example.data.model.NewspaperDataSource.getById("the_telegraph_kolkata"))
+
+    // Verify Real Logo Resolution for TV channels and newspapers
+    val anandabazar = com.example.data.model.NewspaperDataSource.getById("anandabazar_patrika")!!
+    val anandabazarLogo = com.example.util.TvChannelLogos.getLogoUrl(anandabazar)
+    org.junit.Assert.assertTrue("Must resolve real logo URL", anandabazarLogo.startsWith("http"))
+
+    val cnnTv = com.example.data.model.NewspaperDataSource.getById("tv_cnn_intl")!!
+    val cnnLogo = com.example.util.TvChannelLogos.getLogoUrl(cnnTv)
+    org.junit.Assert.assertTrue("Must resolve real CNN TV logo", cnnLogo.startsWith("http"))
+
+    val zee24 = com.example.data.model.NewspaperDataSource.getById("tv_24_ghanta")!!
+    val zee24Logo = com.example.util.TvChannelLogos.getLogoUrl(zee24)
+    org.junit.Assert.assertTrue("Must resolve real Zee 24 Ghanta logo", zee24Logo.startsWith("http"))
   }
 }

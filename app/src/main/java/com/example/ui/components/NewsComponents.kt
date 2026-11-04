@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -452,7 +453,9 @@ fun NewspaperCard(
             ) {
                 // Stylized logo avatar with real publication brand logo
                 val brandColor = Color(newspaper.primaryColorHex)
-                val itemLogoUrl = remember(newspaper.id, newspaper.websiteUrl) { TvChannelLogos.getLogoUrl(newspaper) }
+                val initialLogoUrl = remember(newspaper.id, newspaper.websiteUrl) { TvChannelLogos.getLogoUrl(newspaper) }
+                var currentLogoUrl by remember(newspaper.id) { mutableStateOf(initialLogoUrl) }
+                var fallbackAttempted by remember(newspaper.id) { mutableStateOf(false) }
                 var itemLogoFailed by remember(newspaper.id) { mutableStateOf(false) }
 
                 Surface(
@@ -468,16 +471,23 @@ fun NewspaperCard(
                             .fillMaxSize()
                             .padding(if (!itemLogoFailed) 4.dp else 0.dp)
                     ) {
-                        if (!itemLogoFailed && !itemLogoUrl.isNullOrBlank()) {
+                        if (!itemLogoFailed && currentLogoUrl.isNotBlank()) {
                             AsyncImage(
                                 model = ImageRequest.Builder(LocalContext.current)
-                                    .data(itemLogoUrl)
+                                    .data(currentLogoUrl)
                                     .crossfade(true)
                                     .build(),
                                 contentDescription = newspaper.name,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
-                                onError = { itemLogoFailed = true }
+                                onError = {
+                                    if (!fallbackAttempted) {
+                                        fallbackAttempted = true
+                                        currentLogoUrl = TvChannelLogos.getFaviconFallback(newspaper)
+                                    } else {
+                                        itemLogoFailed = true
+                                    }
+                                }
                             )
                         } else {
                             Text(
@@ -576,7 +586,9 @@ fun NewspaperGridCard(
             ) {
                 // Brand avatar or official TV/newspaper logo
                 val brandColor = Color(newspaper.primaryColorHex)
-                val logoUrl = remember(newspaper.id, newspaper.websiteUrl) { TvChannelLogos.getLogoUrl(newspaper) }
+                val initialLogoUrl = remember(newspaper.id, newspaper.websiteUrl) { TvChannelLogos.getLogoUrl(newspaper) }
+                var currentUrl by remember(newspaper.id) { mutableStateOf(initialLogoUrl) }
+                var fallbackAttempted by remember(newspaper.id) { mutableStateOf(false) }
                 var imageFailed by remember(newspaper.id) { mutableStateOf(false) }
 
                 Surface(
@@ -592,16 +604,23 @@ fun NewspaperGridCard(
                             .fillMaxSize()
                             .padding(if (!imageFailed) 4.dp else 0.dp)
                     ) {
-                        if (!imageFailed && !logoUrl.isNullOrBlank()) {
+                        if (!imageFailed && currentUrl.isNotBlank()) {
                             AsyncImage(
                                 model = ImageRequest.Builder(LocalContext.current)
-                                    .data(logoUrl)
+                                    .data(currentUrl)
                                     .crossfade(true)
                                     .build(),
                                 contentDescription = newspaper.name,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
-                                onError = { imageFailed = true }
+                                onError = {
+                                    if (!fallbackAttempted) {
+                                        fallbackAttempted = true
+                                        currentUrl = TvChannelLogos.getFaviconFallback(newspaper)
+                                    } else {
+                                        imageFailed = true
+                                    }
+                                }
                             )
                         } else {
                             Text(
@@ -751,6 +770,24 @@ fun NewsHubBottomNavigation(
         )
 
         NavigationBarItem(
+            selected = selectedTab == BottomTab.INDIAN_MEDIA,
+            onClick = { onTabSelected(BottomTab.INDIAN_MEDIA) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.Public,
+                    contentDescription = "Indian Media"
+                )
+            },
+            label = { Text(if (isBn) "ভারতীয় মিডিয়া" else "Indian Media", fontSize = 11.sp, maxLines = 1) },
+            colors = NavigationBarItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.primaryContainer
+            ),
+            modifier = Modifier.testTag("bottom_tab_indian_media")
+        )
+
+        NavigationBarItem(
             selected = selectedTab == BottomTab.FAVORITES,
             onClick = { onTabSelected(BottomTab.FAVORITES) },
             icon = {
@@ -766,24 +803,6 @@ fun NewsHubBottomNavigation(
                 indicatorColor = MaterialTheme.colorScheme.primaryContainer
             ),
             modifier = Modifier.testTag("bottom_tab_favorites")
-        )
-
-        NavigationBarItem(
-            selected = selectedTab == BottomTab.RATE_US,
-            onClick = { onTabSelected(BottomTab.RATE_US) },
-            icon = {
-                Icon(
-                    imageVector = if (selectedTab == BottomTab.RATE_US) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    contentDescription = strings.rateUs
-                )
-            },
-            label = { Text(if (isBn) "রেটিং" else "Rate Us", fontSize = 11.sp) },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = MaterialTheme.colorScheme.primary,
-                selectedTextColor = MaterialTheme.colorScheme.primary,
-                indicatorColor = MaterialTheme.colorScheme.primaryContainer
-            ),
-            modifier = Modifier.testTag("bottom_tab_rate")
         )
 
         NavigationBarItem(

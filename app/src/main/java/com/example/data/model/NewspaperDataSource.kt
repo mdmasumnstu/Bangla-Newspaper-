@@ -1661,7 +1661,7 @@ object NewspaperDataSource {
     )
 
     val allNewspapers: List<Newspaper> by lazy {
-        _baseNewspapers + LocalNewspaperDataSource.localNewspapers + ExtraSourcesDataSource.extraSources
+        _baseNewspapers + LocalNewspaperDataSource.localNewspapers + ExtraSourcesDataSource.extraSources + IndiaAndInternationalSources.allSources
     }
 
     private val byIdMap: Map<String, Newspaper> by lazy {
@@ -1675,7 +1675,13 @@ object NewspaperDataSource {
     fun getById(id: String): Newspaper? = byIdMap[id]
 
     fun getByCategory(category: NewspaperCategory): List<Newspaper> {
-        return if (category == NewspaperCategory.ALL) allNewspapers
-        else byCategoryMap[category] ?: emptyList()
+        return when (category) {
+            NewspaperCategory.ALL -> allNewspapers
+            NewspaperCategory.INDIAN -> allNewspapers.filter { it.category == NewspaperCategory.INDIAN || it.subCategory != null }
+            NewspaperCategory.TV_NEWS -> allNewspapers.filter { it.category == NewspaperCategory.TV_NEWS || it.subCategory == IndiaAndInternationalSources.SUB_KOLKATA_TV || it.subCategory == IndiaAndInternationalSources.SUB_TRIPURA_TV }
+            NewspaperCategory.MAGAZINE -> allNewspapers.filter { it.category == NewspaperCategory.MAGAZINE || it.subCategory == IndiaAndInternationalSources.SUB_MAGAZINES || it.subCategory == IndiaAndInternationalSources.SUB_CULTURE }
+            NewspaperCategory.LOCAL -> allNewspapers.filter { it.category == NewspaperCategory.LOCAL || (it.region != null && it.category == NewspaperCategory.INDIAN) }
+            else -> byCategoryMap[category] ?: emptyList()
+        }
     }
 }

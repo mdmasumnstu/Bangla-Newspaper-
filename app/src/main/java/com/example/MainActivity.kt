@@ -48,6 +48,7 @@ import com.example.ui.screens.ArticleDetailScreen
 import com.example.ui.screens.CategoryViewScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.IndianMediaScreen
 import com.example.ui.screens.NewspaperDetailScreen
 import com.example.ui.screens.RateUsScreen
 import com.example.ui.screens.SearchScreen
@@ -206,6 +207,12 @@ fun NewsHubApp(
                                         onOpenMenu = { scope.launch { drawerState.open() } }
                                     )
                                     BottomTab.SOURCES -> SourcesScreen(
+                                        viewModel = viewModel,
+                                        onOpenNewspaper = { id -> viewModel.openNewspaper(id) },
+                                        onOpenSearch = { viewModel.openSearch() },
+                                        onOpenMenu = { scope.launch { drawerState.open() } }
+                                    )
+                                    BottomTab.INDIAN_MEDIA -> IndianMediaScreen(
                                         viewModel = viewModel,
                                         onOpenNewspaper = { id -> viewModel.openNewspaper(id) },
                                         onOpenSearch = { viewModel.openSearch() },

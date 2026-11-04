@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +79,7 @@ fun SearchScreen(
     onOpenCategory: (NewspaperCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    BackHandler(onBack = onBack)
     val strings by viewModel.appStrings.collectAsStateWithLifecycle()
     val isBn = strings == com.example.util.AppStrings.Bangla
     val searchQuery by viewModel.globalSearchQuery.collectAsStateWithLifecycle()
@@ -157,7 +159,8 @@ fun SearchScreen(
         CategoryChipRow(
             selectedCategory = searchCategoryFilter,
             onCategorySelect = { viewModel.setSearchCategoryFilter(it) },
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            isBangla = isBn
         )
 
         LazyColumn(

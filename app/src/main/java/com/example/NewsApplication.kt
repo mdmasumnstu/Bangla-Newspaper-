@@ -33,13 +33,13 @@ class NewsApplication : Application(), ImageLoaderFactory {
         return ImageLoader.Builder(this)
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.20) // 20% memory cache for snappy scrolling
+                    .maxSizePercent(0.08) // 8% memory cache to keep RAM ultra lean
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(40L * 1024 * 1024) // 40 MB max disk cache to conserve storage
+                    .maxSizeBytes(8L * 1024 * 1024) // 8 MB max disk cache to minimize storage bloat
                     .build()
             }
             .respectCacheHeaders(false)

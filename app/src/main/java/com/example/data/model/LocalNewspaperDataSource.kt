@@ -4,6 +4,8 @@ object LocalNewspaperDataSource {
 
     val regions: List<String> = listOf(
         "All Regions",
+        "Kolkata (West Bengal)",
+        "Tripura",
         "Barishal Division",
         "Rangpur Region",
         "Sylhet Division",

@@ -70,6 +70,7 @@ fun AppDrawerContent(
     onOpenTvChannels: (() -> Unit)? = null
 ) {
     val tvChannelsCount = remember { NewspaperDataSource.getByCategory(NewspaperCategory.TV_NEWS).size }
+    val isBn = strings == com.example.util.AppStrings.Bangla
 
     ModalDrawerSheet(
         modifier = Modifier.width(300.dp)
@@ -174,6 +175,38 @@ fun AppDrawerContent(
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
             )
 
+            val indianMediaCount = remember { NewspaperDataSource.getByCategory(NewspaperCategory.INDIAN).size }
+            NavigationDrawerItem(
+                icon = { Icon(Icons.Filled.Public, contentDescription = null, tint = Color(0xFFFF9933)) },
+                label = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(if (isBn) "ভারতীয় মিডিয়া ও পত্রিকা" else "Indian Media & Press", fontWeight = FontWeight.SemiBold)
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFFFF9933).copy(alpha = 0.2f)
+                        ) {
+                            Text(
+                                text = "$indianMediaCount",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFD97706),
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                },
+                selected = selectedTab == BottomTab.INDIAN_MEDIA,
+                onClick = {
+                    onSelectTab(BottomTab.INDIAN_MEDIA)
+                    onCloseDrawer()
+                },
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+            )
+
             NavigationDrawerItem(
                 icon = { Icon(Icons.Filled.LiveTv, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                 label = {
@@ -242,6 +275,7 @@ fun AppDrawerContent(
                 NewspaperCategory.BUSINESS to Icons.Filled.Business,
                 NewspaperCategory.ENGLISH to Icons.Filled.Language,
                 NewspaperCategory.INTERNATIONAL to Icons.Filled.Public,
+                NewspaperCategory.INDIAN to Icons.Filled.Public,
                 NewspaperCategory.JOBS to Icons.Filled.Business,
                 NewspaperCategory.GOVERNMENT to Icons.Filled.Public,
                 NewspaperCategory.STOCK_MARKET to Icons.Filled.Business,

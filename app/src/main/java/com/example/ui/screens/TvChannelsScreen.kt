@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,8 +47,8 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SportsCricket
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -192,6 +193,58 @@ enum class TvChannelCategory(
         channelIds = listOf(
             "channel_s_uk"
         )
+    ),
+    KOLKATA(
+        id = "kolkata",
+        titleEn = "Kolkata & WB TV",
+        titleBn = "কলকাতা ও পশ্চিমবঙ্গ টিভি",
+        description = "Popular Kolkata News & Bengali Entertainment Channels",
+        icon = Icons.Filled.LiveTv,
+        badgeColor = Color(0xFF0284C7),
+        channelIds = listOf(
+            "tv_24_ghanta",
+            "tv_abp_ananda",
+            "kolkata_tv",
+            "ndtv_bangla_tv",
+            "twenty_four_ghanta_tv",
+            "tv_star_jalsha",
+            "tv_zee_bangla"
+        )
+    ),
+    TRIPURA(
+        id = "tripura",
+        titleEn = "Tripura TV Channels",
+        titleBn = "ত্রিপুরা টিভি চ্যানেল",
+        description = "Regional Broadcasters & News Channels from Agartala",
+        icon = Icons.Filled.Tv,
+        badgeColor = Color(0xFF059669),
+        channelIds = listOf(
+            "dd_tripura",
+            "pb24_news",
+            "news_vanguard"
+        )
+    ),
+    WORLD_TV(
+        id = "world_tv",
+        titleEn = "World TV Channels",
+        titleBn = "বিশ্ব সংবাদ টিভি চ্যানেল",
+        description = "CNN, BBC, Al Jazeera, Reuters, Fox News, Sky News, Discovery & CCTV",
+        icon = Icons.Filled.Public,
+        badgeColor = Color(0xFF4338CA),
+        channelIds = listOf(
+            "tv_cnn_intl",
+            "tv_aljazeera",
+            "tv_bbc_world",
+            "tv_ndtv_india",
+            "tv_reuters",
+            "tv_fox_news",
+            "tv_geo_news",
+            "tv_sky_news",
+            "tv_euronews",
+            "tv_press_tv",
+            "tv_discovery",
+            "tv_cctv_news"
+        )
     );
 
     companion object {
@@ -214,6 +267,7 @@ fun TvChannelsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    BackHandler(onBack = onBack)
     val clipboardManager = LocalClipboardManager.current
     val favoriteIds by viewModel.favoriteNewspaperIds.collectAsStateWithLifecycle()
 
@@ -314,7 +368,7 @@ fun TvChannelsScreen(
                     modifier = Modifier.testTag("tv_toggle_view_btn")
                 ) {
                     Icon(
-                        imageVector = if (viewMode == TvViewMode.GRID) Icons.Filled.ViewList else Icons.Filled.GridView,
+                        imageVector = if (viewMode == TvViewMode.GRID) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
                         contentDescription = if (viewMode == TvViewMode.GRID) "Switch to List View" else "Switch to Grid View",
                         tint = MaterialTheme.colorScheme.primary
                     )

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +71,7 @@ fun ArticleDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    BackHandler(onBack = onBack)
     val strings by viewModel.appStrings.collectAsStateWithLifecycle()
     val isBn = strings == com.example.util.AppStrings.Bangla
     val article by viewModel.currentArticle.collectAsStateWithLifecycle()

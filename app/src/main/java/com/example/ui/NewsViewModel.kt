@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class BottomTab {
-    HOME, SOURCES, FAVORITES, RATE_US, SETTINGS
+    HOME, SOURCES, INDIAN_MEDIA, FAVORITES, RATE_US, SETTINGS
 }
 
 enum class ScreenDestination {
@@ -51,6 +51,7 @@ data class NewsSearchResult(
     val matchingArticles: List<ArticleEntity> = emptyList()
 )
 
+@OptIn(kotlinx.coroutines.FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = NewsRepository.getInstance(application)
     private val prefs = application.getSharedPreferences("newshub_bd_prefs", Context.MODE_PRIVATE)
@@ -137,6 +138,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             baseList.filter { it.region == region }
         } else if (category == NewspaperCategory.GOVERNMENT && region != "All Portals" && region != "All Regions") {
             baseList.filter { it.region == region }
+        } else if (category == NewspaperCategory.INDIAN && region != "All Indian" && region != "All Regions") {
+            baseList.filter { it.subCategory == region || it.region == region }
         } else {
             baseList
         }
@@ -402,6 +405,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             _sourcesRegionFilter.value = "All Radio"
         } else if (category == NewspaperCategory.GOVERNMENT) {
             _sourcesRegionFilter.value = "All Portals"
+        } else if (category == NewspaperCategory.INDIAN) {
+            _sourcesRegionFilter.value = "All Indian"
         } else if (category != NewspaperCategory.LOCAL) {
             _sourcesRegionFilter.value = "All Regions"
         }
@@ -543,6 +548,20 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             _snackbarMessage.emit(
                 if (isBn) "অ্যাপ ক্যাশ ও মেমরি সম্পূর্ণ খালি করা হয়েছে! (স্টোরেজ মুক্ত হয়েছে)"
                 else "App cache & memory completely cleared! (Storage freed)"
+            )
+        }
+    }
+
+    fun clearAllUserData() {
+        viewModelScope.launch {
+            clearRecentSearches()
+            repository.clearCache()
+            com.example.util.CacheManager.clearAllCache(getApplication())
+            refreshCacheSize()
+            val isBn = selectedLanguage.value.contains("বাংলা") || selectedLanguage.value.equals("Bangla", ignoreCase = true)
+            _snackbarMessage.emit(
+                if (isBn) "ক্যাশ এবং ব্যবহারকারী ডেটা সম্পূর্ণ পরিষ্কার করা হয়েছে!"
+                else "Cache & user data successfully cleared!"
             )
         }
     }

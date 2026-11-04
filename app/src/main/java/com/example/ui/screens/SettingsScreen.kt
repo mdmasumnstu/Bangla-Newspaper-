@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Brightness4
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
@@ -268,6 +269,15 @@ fun SettingsScreen(
                 tag = "setting_clear_cache"
             )
 
+            // Reduce Data & Clean User Data
+            SettingsItemRow(
+                icon = Icons.Filled.DeleteSweep,
+                title = if (isBn) "ব্যবহারকারী ডাটা ও স্টোরেজ পরিষ্কার" else "Clean User Data & Deep Reset",
+                subtitle = if (isBn) "অনুসন্ধানের ইতিহাস ও ক্যাশ মুছে আকার কমান" else "Purge search history, temp files & reduce storage size",
+                onClick = { viewModel.clearAllUserData() },
+                tag = "setting_deep_clean"
+            )
+
             // Exit App
             SettingsItemRow(
                 icon = Icons.AutoMirrored.Filled.ExitToApp,
@@ -395,15 +405,40 @@ fun SettingsScreen(
     if (showPrivacyDialog) {
         AlertDialog(
             onDismissRequest = { showPrivacyDialog = false },
-            title = { Text("Privacy Policy") },
+            title = { Text(if (isBn) "গোপনীয়তা নীতি (Privacy Policy)" else "Privacy Policy") },
             text = {
-                Text(
-                    text = "NewsHub BD is committed to user privacy. We do not collect, sell, or transmit any personal identifiers or location data. All favorite newspapers and saved offline reading articles are stored securely in your private on-device Room database."
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text = if (isBn)
+                            "১. ডেটা সংগ্রহ নীতি:\n" +
+                            "NewsHub BD ব্যবহারকারীর কোনো ব্যক্তিগত সনাক্তকারী তথ্য (যেমন: নাম, ফোন নম্বর, জিপিএস লোকেশন, কন্টাক্টস) সংগ্রহ করে না এবং কোনো সার্ভারে পাঠায় না।\n\n" +
+                            "২. লোকাল ডাটাবেস ও স্টোরেজ:\n" +
+                            "আপনার বুকমার্ক করা পত্রিকা এবং অফলাইন পড়ার জন্য সংরক্ষিত খবরসমূহ সম্পূর্ণভাবে আপনার ডিভাইসের অভ্যন্তরীণ সুরক্ষিত Room ডাটাবেসে সংরক্ষিত থাকে।\n\n" +
+                            "৩. কুকিজ ও ওয়েবভিউ ব্রাউজিং:\n" +
+                            "ইন-অ্যাপ ব্রাউজার ব্যবহার করার সময় আপনি সরাসরি সংশ্লিষ্ট পত্রিকার অফিসিয়াল ওয়েবসাইট পরিদর্শণ করেন। সেখানে সংশ্লিষ্ট পত্রিকার সাধারণ ওয়েব কুকিজ ছাড়া কোনো ট্র্যাকিং বা তথ্য আদান-প্রদান করা হয় না।\n\n" +
+                            "৪. থার্ড-পার্টি শেয়ারিং:\n" +
+                            "আমরা কোনো বাণিজ্যিক তৃতীয় পক্ষের কাছে ব্যবহারকারীর তথ্য বিক্রি, ভাড়া বা বিনিময় করি না।\n\n" +
+                            "৫. যোগাযোগ:\n" +
+                            "যেকোনো প্রশ্ন বা তথ্যের জন্য যোগাযোগ: mdmasumice@gmail.com"
+                        else
+                            "1. Data Collection & Usage:\n" +
+                            "NewsHub BD strictly respects your privacy. We do not collect, store, sell, or transmit personal data such as your name, phone number, contacts, or GPS location.\n\n" +
+                            "2. Local On-Device Persistence:\n" +
+                            "Your saved favorites and offline news articles are stored securely in your private on-device Room SQLite database. You retain 100% control over this data at all times.\n\n" +
+                            "3. Web Browsing & Cookies:\n" +
+                            "When viewing newspapers via the in-app browser, you connect directly to the respective publishers' official websites. NewsHub BD does not inject advertisements, track your browsing sessions, or harvest external data.\n\n" +
+                            "4. No Third-Party Data Sharing:\n" +
+                            "We never sell, trade, or share user analytics or identifiers with any third parties or advertisers.\n\n" +
+                            "5. Contact & Privacy Inquiries:\n" +
+                            "For any privacy queries, contact: mdmasumice@gmail.com",
+                        style = MaterialTheme.typography.bodyMedium,
+                        lineHeight = 20.sp
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = { showPrivacyDialog = false }) {
-                    Text("OK")
+                    Text(if (isBn) "ঠিক আছে" else "I Understand")
                 }
             }
         )

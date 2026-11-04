@@ -17,7 +17,7 @@ import java.io.File
  */
 object CacheManager {
 
-    private const val MAX_RECOMMENDED_CACHE_BYTES = 50L * 1024 * 1024 // 50 MB threshold
+    private const val MAX_RECOMMENDED_CACHE_BYTES = 8L * 1024 * 1024 // 8 MB threshold to keep storage very lean
 
     /**
      * Calculates the total cache size in bytes.
@@ -103,16 +103,16 @@ object CacheManager {
     }
 
     /**
-     * Proactively auto-trims old cache if size exceeds 50MB.
+     * Proactively auto-trims old cache if size exceeds 8MB.
      */
     suspend fun autoTrimIfNeeded(context: Context) = withContext(Dispatchers.IO) {
         try {
             val total = calculateCacheSizeBytes(context)
             if (total > MAX_RECOMMENDED_CACHE_BYTES) {
-                // Prune only files older than 3 days in cacheDir
-                val threeDaysAgo = System.currentTimeMillis() - (3L * 24 * 60 * 60 * 1000)
-                pruneOldFiles(context.cacheDir, threeDaysAgo)
-                context.externalCacheDir?.let { pruneOldFiles(it, threeDaysAgo) }
+                // Prune files older than 4 hours in cacheDir to keep device clean
+                val fourHoursAgo = System.currentTimeMillis() - (4L * 60 * 60 * 1000)
+                pruneOldFiles(context.cacheDir, fourHoursAgo)
+                context.externalCacheDir?.let { pruneOldFiles(it, fourHoursAgo) }
             }
         } catch (_: Exception) {}
     }

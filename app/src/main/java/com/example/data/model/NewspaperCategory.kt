@@ -16,6 +16,7 @@ enum class NewspaperCategory(val displayName: String, val banglaName: String, va
     BUSINESS("Business", "বাণিজ্য", "📊"),
     ENGLISH("English", "ইংরেজি", "🇬🇧"),
     INTERNATIONAL("International", "আন্তর্জাতিক", "🌎"),
+    INDIAN("Indian", "ভারতীয়", "🇮🇳"),
     JOBS("Jobs", "চাকরি", "💼"),
     GOVERNMENT("Govt Portal", "সরকারি সেবা", "🏛️"),
     STOCK_MARKET("Stock Market", "শেয়ার বাজার", "📈"),

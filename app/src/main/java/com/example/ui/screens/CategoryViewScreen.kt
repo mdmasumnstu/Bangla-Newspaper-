@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,6 +43,7 @@ fun CategoryViewScreen(
     onOpenSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    BackHandler(onBack = onBack)
     val strings by viewModel.appStrings.collectAsStateWithLifecycle()
     val isBn = strings == com.example.util.AppStrings.Bangla
     val favoriteIds by viewModel.favoriteNewspaperIds.collectAsStateWithLifecycle()
@@ -65,6 +67,7 @@ fun CategoryViewScreen(
             NewspaperCategory.AGENCIES -> "সংবাদ সংস্থা"
             NewspaperCategory.INTERNATIONAL -> "আন্তর্জাতিক সংবাদ"
             NewspaperCategory.TV_NEWS -> "টিভি নিউজ পোর্টাল"
+            NewspaperCategory.INDIAN -> "ভারতীয় মিডিয়া ও পত্রিকা"
             NewspaperCategory.ALL -> "সকল পত্রিকা ও সাইট"
         }
     } else {
@@ -85,6 +88,7 @@ fun CategoryViewScreen(
             NewspaperCategory.AGENCIES -> "News Agencies"
             NewspaperCategory.INTERNATIONAL -> "International News"
             NewspaperCategory.TV_NEWS -> "TV News Portals"
+            NewspaperCategory.INDIAN -> "Indian Media & Newspapers"
             NewspaperCategory.ALL -> "All Newspapers"
         }
     }

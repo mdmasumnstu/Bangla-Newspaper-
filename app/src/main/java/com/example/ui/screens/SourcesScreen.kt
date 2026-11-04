@@ -69,17 +69,7 @@ fun SourcesScreen(
     val regionFilter by viewModel.sourcesRegionFilter.collectAsStateWithLifecycle()
     val searchQuery by viewModel.sourcesSearchQuery.collectAsStateWithLifecycle()
 
-    val regions = listOf(
-        "All Regions",
-        "Barishal Division",
-        "Rangpur Region",
-        "Sylhet Division",
-        "Chattogram Region",
-        "Mymensingh Region",
-        "Khulna Region",
-        "Rajshahi Region",
-        "Cumilla Region"
-    )
+    val regions = com.example.data.model.LocalNewspaperDataSource.regions
 
     Column(modifier = modifier.fillMaxSize()) {
         CenterAlignedTopAppBar(
@@ -156,10 +146,12 @@ fun SourcesScreen(
         )
 
         // Category Filter Chips
+        val isBn = strings == com.example.util.AppStrings.Bangla
         CategoryChipRow(
             selectedCategory = categoryFilter,
             onCategorySelect = { viewModel.setSourcesCategoryFilter(it) },
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+            isBangla = isBn
         )
 
         // Region Filter Chips (When Local Newspapers category is active)
@@ -171,14 +163,31 @@ fun SourcesScreen(
                     .padding(horizontal = 14.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                val isBn = strings == com.example.util.AppStrings.Bangla
                 regions.forEach { region ->
                     val isSelected = regionFilter == region
+                    val labelText = if (isBn) {
+                        when (region) {
+                            "All Regions" -> "সব অঞ্চল"
+                            "Kolkata (West Bengal)" -> "কলকাতা (পশ্চিমবঙ্গ)"
+                            "Tripura" -> "ত্রিপুরা"
+                            "Barishal Division" -> "বরিশাল বিভাগ"
+                            "Rangpur Region" -> "রংপুর অঞ্চল"
+                            "Sylhet Division" -> "সিলেট বিভাগ"
+                            "Chattogram Region" -> "চট্টগ্রাম অঞ্চল"
+                            "Mymensingh Region" -> "ময়মনসিংহ অঞ্চল"
+                            "Khulna Region" -> "খুলনা অঞ্চল"
+                            "Rajshahi Region" -> "রাজশাহী অঞ্চল"
+                            "Cumilla Region" -> "কুমিল্লা অঞ্চল"
+                            else -> region
+                        }
+                    } else region
                     FilterChip(
                         selected = isSelected,
                         onClick = { viewModel.setSourcesRegionFilter(region) },
                         label = {
                             Text(
-                                text = region,
+                                text = labelText,
                                 fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                             )
@@ -210,6 +219,7 @@ fun SourcesScreen(
                         when (type) {
                             "All Radio" -> "সব রেডিও"
                             "Top 10 FM" -> "টপ ১০ এফএম"
+                            "International Radio" -> "আন্তর্জাতিক রেডিও"
                             "Private FM Online" -> "প্রাইভেট এফএম"
                             "Off Private FM" -> "অন্যান্য এফএম"
                             "State-owned Radio" -> "সরকারি বেতার"
@@ -274,6 +284,60 @@ fun SourcesScreen(
                         ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.testTag("govt_chip_${type.replace(" ", "_")}")
+                    )
+                }
+            }
+        }
+
+        // Indian Media Subcategory Chips (When Indian category is active)
+        if (categoryFilter == NewspaperCategory.INDIAN) {
+            val isBn = strings == com.example.util.AppStrings.Bangla
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                com.example.data.model.IndiaAndInternationalSources.indianSubCategories.forEach { subCat ->
+                    val isSelected = regionFilter == subCat || (regionFilter == "All Regions" && subCat == com.example.data.model.IndiaAndInternationalSources.SUB_ALL_INDIAN)
+                    val labelText = if (isBn) {
+                        when (subCat) {
+                            com.example.data.model.IndiaAndInternationalSources.SUB_ALL_INDIAN -> "সকল ভারতীয়"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_KOLKATA -> "কলকাতা পত্রিকা"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_ENGLISH -> "ইংরেজি পত্রিকা"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_HINDI -> "হিন্দি পত্রিকা"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_MARATHI -> "মারাঠি পত্রিকা"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_URDU -> "উর্দু পত্রিকা"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_BUSINESS -> "বাণিজ্য ও অর্থনীতি"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_TRIPURA -> "ত্রিপুরা পত্রিকা"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_TRIPURA_PORTAL -> "ত্রিপুরা পোর্টাল"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_INDIAN_MEDIA -> "ভারতীয় মিডিয়া"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_EAST_WEST -> "উত্তর-পূর্ব ও পূর্ব ভারত"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_KOLKATA_TV -> "কলকাতা টিভি"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_TRIPURA_TV -> "ত্রিপুরা টিভি"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_EPAPER -> "ই-পেপার"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_MAGAZINES -> "ম্যাগাজিন"
+                            com.example.data.model.IndiaAndInternationalSources.SUB_CULTURE -> "সাহিত্য ও সংস্কৃতি"
+                            else -> subCat
+                        }
+                    } else subCat
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { viewModel.setSourcesRegionFilter(subCat) },
+                        label = {
+                            Text(
+                                text = labelText,
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Color(0xFFFF9933),
+                            selectedLabelColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.testTag("indian_chip_${subCat.replace(" ", "_")}")
                     )
                 }
             }

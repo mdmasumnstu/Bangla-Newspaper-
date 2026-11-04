@@ -5,6 +5,7 @@ object ExtraSourcesDataSource {
     val radioTypes: List<String> = listOf(
         "All Radio",
         "Top 10 FM",
+        "International Radio",
         "Private FM Online",
         "Off Private FM",
         "State-owned Radio"
