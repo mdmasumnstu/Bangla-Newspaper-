@@ -6,9 +6,12 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Message
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -27,6 +30,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.util.ShareHelper
 import com.example.util.TvChannelLogos
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +76,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -134,6 +139,11 @@ fun NewspaperDetailScreen(
     // 0 = Live Website (In-App Browser), 1 = Newspaper Articles
     var selectedTab by remember(newspaperId, targetNewsUrl) { mutableIntStateOf(0) }
     var webViewInstance by remember(newspaperId, targetNewsUrl) { mutableStateOf<WebView?>(null) }
+    var webViewGeneration by remember(newspaperId, targetNewsUrl) { mutableIntStateOf(0) }
+    var autoRecoveryAttempts by remember(newspaperId, targetNewsUrl) { mutableIntStateOf(0) }
+    var rendererCrashed by remember(newspaperId, targetNewsUrl) { mutableStateOf(false) }
+    var currentLoadUrl by remember(newspaperId, targetNewsUrl) { mutableStateOf(targetNewsUrl) }
+    var canGoBack by remember(newspaperId, targetNewsUrl) { mutableStateOf(false) }
     var progress by remember(newspaperId, targetNewsUrl) { mutableFloatStateOf(0f) }
     var isLoading by remember(newspaperId, targetNewsUrl) { mutableStateOf(true) }
     var hasError by remember(newspaperId, targetNewsUrl) { mutableStateOf(false) }
@@ -153,15 +163,38 @@ fun NewspaperDetailScreen(
         }
     }
 
-    // Clean up WebView resources when navigating away to ensure high efficiency and zero memory leaks
-    DisposableEffect(newspaperId, targetNewsUrl) {
+    fun reloadOrRecreateWebView(urlToLoad: String = currentLoadUrl.ifBlank { targetNewsUrl }) {
+        hasError = false
+        rendererCrashed = false
+        isLoading = true
+        val activeView = webViewInstance
+        if (activeView == null) {
+            autoRecoveryAttempts = 0
+            currentLoadUrl = urlToLoad
+            webViewGeneration++
+        } else {
+            if (urlToLoad != activeView.url) {
+                activeView.loadUrl(urlToLoad)
+            } else {
+                activeView.reload()
+            }
+        }
+    }
+
+    // Pause WebView timers/media when switching to the Articles tab without destroying page state
+    androidx.compose.runtime.LaunchedEffect(selectedTab, webViewInstance) {
+        if (selectedTab == 0) {
+            webViewInstance?.onResume()
+        } else {
+            webViewInstance?.onPause()
+        }
+    }
+
+    // Single lifecycle cleanup for WebView when navigating away or recreating after renderer crash
+    DisposableEffect(newspaperId, targetNewsUrl, webViewGeneration) {
         onDispose {
-            try {
-                webViewInstance?.stopLoading()
-                webViewInstance?.onPause()
-                webViewInstance?.destroy()
-                webViewInstance = null
-            } catch (_: Exception) {}
+            destroyWebViewSafely(webViewInstance)
+            webViewInstance = null
         }
     }
 
@@ -193,11 +226,15 @@ fun NewspaperDetailScreen(
                                 border = BorderStroke(1.dp, Color(newspaper.primaryColorHex).copy(alpha = 0.35f)),
                                 modifier = Modifier.size(20.dp)
                             ) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(LocalContext.current)
+                                val topBarLogoRequest = remember(context, npLogoUrl) {
+                                    ImageRequest.Builder(context)
                                         .data(npLogoUrl)
-                                        .crossfade(true)
-                                        .build(),
+                                        .size(64)
+                                        .crossfade(false)
+                                        .build()
+                                }
+                                AsyncImage(
+                                    model = topBarLogoRequest,
                                     contentDescription = newspaper.name,
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.fillMaxSize().padding(2.dp),
@@ -256,11 +293,7 @@ fun NewspaperDetailScreen(
             actions = {
                 // Refresh web page
                 IconButton(
-                    onClick = {
-                        hasError = false
-                        isLoading = true
-                        webViewInstance?.reload()
-                    },
+                    onClick = { reloadOrRecreateWebView() },
                     modifier = Modifier.testTag("np_reload_btn")
                 ) {
                     Icon(
@@ -298,32 +331,19 @@ fun NewspaperDetailScreen(
                 IconButton(
                     onClick = {
                         val currentUrl = webViewInstance?.url ?: targetNewsUrl
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, newspaper.name)
-                            putExtra(Intent.EXTRA_TEXT, "${newspaper.banglaName} - ${newspaper.name}\n$currentUrl")
-                        }
-                        try {
-                            context.startActivity(Intent.createChooser(sendIntent, if (isBn) "শেয়ার করুন" else "Share Newspaper"))
-                        } catch (_: Exception) {}
+                        ShareHelper.shareLink(
+                            context = context,
+                            title = "${newspaper.banglaName} - ${newspaper.name}",
+                            url = currentUrl,
+                            chooserTitle = if (isBn) "শেয়ার করুন" else "Share Newspaper",
+                            isBangla = isBn
+                        )
                     },
                     modifier = Modifier.testTag("np_share_btn")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Share,
-                        contentDescription = "Share",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                // Close to return to app grid
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("np_close_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "Close",
+                        contentDescription = if (isBn) "শেয়ার করুন" else "Share",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -382,182 +402,250 @@ fun NewspaperDetailScreen(
             )
         }
 
-        if (selectedTab == 0) {
-            // ==================== IN-APP BROWSER (WEBVIEW) ====================
+        Box(modifier = Modifier.fillMaxSize()) {
+            // ==================== IN-APP BROWSER (WEBVIEW - KEPT MOUNTED FOR 0ms TAB SWITCH) ====================
             Box(modifier = Modifier.fillMaxSize()) {
-                AndroidView(
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            settings.apply {
-                                javaScriptEnabled = true
-                                domStorageEnabled = true
-                                loadWithOverviewMode = true
-                                useWideViewPort = true
-                                setSupportZoom(true)
-                                builtInZoomControls = true
-                                displayZoomControls = false
-                                cacheMode = WebSettings.LOAD_DEFAULT
-                                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                                allowFileAccess = false
-                                allowContentAccess = false
-                                javaScriptCanOpenWindowsAutomatically = true
-                                setSupportMultipleWindows(true)
-                                mediaPlaybackRequiresUserGesture = false
-                                defaultTextEncodingName = "UTF-8"
-
-                                // Standard Mobile Chrome User-Agent without non-standard app suffixes
-                                val defaultUa = userAgentString
-                                userAgentString = if (defaultUa.isNullOrBlank()) {
-                                    "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
-                                } else {
-                                    defaultUa.replace("; wv", "").replace("Version/4.0 ", "")
-                                }
-                            }
-                            val webView = this
-                            val cookieManager = CookieManager.getInstance()
-                            cookieManager.setAcceptCookie(true)
-                            cookieManager.setAcceptThirdPartyCookies(webView, true)
-
-                            fun handleUrlNavigation(url: String?): Boolean {
-                                if (url.isNullOrBlank()) return false
-                                if (url.startsWith("http://") || url.startsWith("https://")) {
-                                    return false // keep in this in-app webview
-                                }
-                                return try {
-                                    val intent = if (url.startsWith("intent://")) {
-                                        Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
-                                    } else {
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                key(newspaperId, targetNewsUrl, webViewGeneration) {
+                    AndroidView<View>(
+                        factory = { ctx ->
+                            try {
+                                WebView(ctx).apply {
+                                    layoutParams = ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
                                     }
-                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    ctx.startActivity(intent)
-                                    true
-                                } catch (_: Exception) {
-                                    true // consume unknown schemes to avoid net::ERR_UNKNOWN_URL_SCHEME
-                                }
-                            }
+                                    settings.apply {
+                                        javaScriptEnabled = true
+                                        domStorageEnabled = true
+                                        loadWithOverviewMode = true
+                                        useWideViewPort = true
+                                        setSupportZoom(true)
+                                        builtInZoomControls = true
+                                        displayZoomControls = false
+                                        cacheMode = WebSettings.LOAD_DEFAULT
+                                        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                        allowFileAccess = false
+                                        allowContentAccess = false
+                                        javaScriptCanOpenWindowsAutomatically = true
+                                        setSupportMultipleWindows(true)
+                                        mediaPlaybackRequiresUserGesture = false
+                                        defaultTextEncodingName = "UTF-8"
 
-                            fun handleLoadError(failingUrl: String?) {
+                                        // Standard Mobile Chrome User-Agent without non-standard app suffixes
+                                        val defaultUa = userAgentString
+                                        userAgentString = if (defaultUa.isNullOrBlank()) {
+                                            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
+                                        } else {
+                                            defaultUa.replace("; wv", "").replace("Version/4.0 ", "")
+                                        }
+                                    }
+                                    val webView = this
+                                    try {
+                                        val cookieManager = CookieManager.getInstance()
+                                        cookieManager.setAcceptCookie(true)
+                                        cookieManager.setAcceptThirdPartyCookies(webView, true)
+                                    } catch (_: Exception) {}
+
+                                    fun handleUrlNavigation(url: String?): Boolean {
+                                        if (url.isNullOrBlank()) return false
+                                        if (url.startsWith("http://") || url.startsWith("https://")) {
+                                            return false // keep in this in-app webview
+                                        }
+                                        return try {
+                                            val intent = if (url.startsWith("intent://")) {
+                                                Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+                                            } else {
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                            }
+                                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            ctx.startActivity(intent)
+                                            true
+                                        } catch (_: Exception) {
+                                            true // consume unknown schemes to avoid net::ERR_UNKNOWN_URL_SCHEME
+                                        }
+                                    }
+
+                                    fun handleLoadError(failingUrl: String?) {
+                                        isLoading = false
+                                        hasError = true
+                                        // Do not automatically launch external browser; keep user inside the app
+                                    }
+
+                                    webViewClient = object : WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                            return handleUrlNavigation(request?.url?.toString())
+                                        }
+
+                                        @Deprecated("Deprecated in Java")
+                                        override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                                            return handleUrlNavigation(url)
+                                        }
+
+                                        override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
+                                            val failingHost = error?.url?.let {
+                                                try { Uri.parse(it).host } catch (_: Exception) { null }
+                                            }
+                                            // Some official Bangladesh Government (.gov.bd) domains have legacy/intermediate certificates
+                                            if (failingHost != null && (failingHost.endsWith(".gov.bd") || failingHost.endsWith("bangladesh.gov.bd"))) {
+                                                handler?.proceed()
+                                            } else {
+                                                handler?.cancel()
+                                                hasError = true
+                                            }
+                                        }
+
+                                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                            if (!url.isNullOrBlank() && (url.startsWith("http://") || url.startsWith("https://"))) {
+                                                currentLoadUrl = url
+                                            }
+                                            isLoading = true
+                                            hasError = false
+                                            rendererCrashed = false
+                                            canGoBack = view?.canGoBack() == true
+                                        }
+
+                                        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                                            if (!url.isNullOrBlank() && (url.startsWith("http://") || url.startsWith("https://"))) {
+                                                currentLoadUrl = url
+                                            }
+                                            canGoBack = view?.canGoBack() == true
+                                        }
+
+                                        override fun onPageFinished(view: WebView?, url: String?) {
+                                            isLoading = false
+                                            canGoBack = view?.canGoBack() == true
+                                            try {
+                                                CookieManager.getInstance().flush()
+                                            } catch (_: Exception) {}
+                                        }
+
+                                        override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                                            if (request?.isForMainFrame == true) {
+                                                handleLoadError(request.url?.toString())
+                                            }
+                                        }
+
+                                        @Deprecated("Deprecated in Java")
+                                        override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
+                                            if (failingUrl == null || failingUrl == targetNewsUrl || failingUrl == view?.url) {
+                                                handleLoadError(failingUrl)
+                                            }
+                                        }
+
+                                        override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                                            if (request?.isForMainFrame == true) {
+                                                val statusCode = errorResponse?.statusCode ?: 200
+                                                if (statusCode >= 400 && statusCode != 401) {
+                                                    handleLoadError(request.url?.toString())
+                                                }
+                                            }
+                                        }
+
+                                        override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                                            return handleWebViewRenderProcessGone(
+                                                deadView = view,
+                                                onCleanupActiveView = {
+                                                    webViewInstance = null
+                                                    isLoading = false
+                                                },
+                                                onRecover = {
+                                                    if (autoRecoveryAttempts < 1) {
+                                                        autoRecoveryAttempts++
+                                                        hasError = false
+                                                        rendererCrashed = false
+                                                        isLoading = true
+                                                        webViewGeneration++
+                                                    } else {
+                                                        rendererCrashed = true
+                                                        hasError = true
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+
+                                    webChromeClient = object : WebChromeClient() {
+                                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                            progress = newProgress / 100f
+                                            if (newProgress >= 100) {
+                                                isLoading = false
+                                            }
+                                        }
+
+                                        override fun onCreateWindow(
+                                            view: WebView?,
+                                            isDialog: Boolean,
+                                            isUserGesture: Boolean,
+                                            resultMsg: Message?
+                                        ): Boolean {
+                                            val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                            val popupContext = view?.context ?: return false
+                                            val tempWebView = try {
+                                                WebView(popupContext).apply {
+                                                    webViewClient = object : WebViewClient() {
+                                                        override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
+                                                            val newUrl = request?.url?.toString()
+                                                            if (!newUrl.isNullOrBlank()) {
+                                                                view?.loadUrl(newUrl)
+                                                            }
+                                                            destroyWebViewSafely(v)
+                                                            return true
+                                                        }
+
+                                                        @Deprecated("Deprecated in Java")
+                                                        override fun shouldOverrideUrlLoading(v: WebView?, newUrl: String?): Boolean {
+                                                            if (!newUrl.isNullOrBlank()) {
+                                                                view?.loadUrl(newUrl)
+                                                            }
+                                                            destroyWebViewSafely(v)
+                                                            return true
+                                                        }
+
+                                                        override fun onRenderProcessGone(v: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                                                            destroyWebViewSafely(v)
+                                                            return true
+                                                        }
+                                                    }
+                                                    webChromeClient = object : WebChromeClient() {
+                                                        override fun onCloseWindow(window: WebView?) {
+                                                            destroyWebViewSafely(window)
+                                                        }
+                                                    }
+                                                }
+                                            } catch (_: Throwable) {
+                                                return false
+                                            }
+                                            transport.webView = tempWebView
+                                            resultMsg.sendToTarget()
+                                            return true
+                                        }
+                                    }
+
+                                    val initialUrl = currentLoadUrl.ifBlank { targetNewsUrl }
+                                    loadUrl(initialUrl)
+                                    webViewInstance = this
+                                }
+                            } catch (_: Throwable) {
                                 isLoading = false
                                 hasError = true
-                                // Do not automatically launch external browser; keep user inside the app
+                                webViewInstance = null
+                                View(ctx)
                             }
-
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                    return handleUrlNavigation(request?.url?.toString())
-                                }
-
-                                @Deprecated("Deprecated in Java")
-                                override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                                    return handleUrlNavigation(url)
-                                }
-
-                                override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-                                    val failingHost = error?.url?.let {
-                                        try { Uri.parse(it).host } catch (_: Exception) { null }
-                                    }
-                                    // Some official Bangladesh Government (.gov.bd) domains have legacy/intermediate certificates
-                                    if (failingHost != null && (failingHost.endsWith(".gov.bd") || failingHost.endsWith("bangladesh.gov.bd"))) {
-                                        handler?.proceed()
-                                    } else {
-                                        handler?.cancel()
-                                        hasError = true
-                                    }
-                                }
-
-                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                    isLoading = true
-                                    hasError = false
-                                }
-
-                                override fun onPageFinished(view: WebView?, url: String?) {
-                                    isLoading = false
-                                    try {
-                                        CookieManager.getInstance().flush()
-                                    } catch (_: Exception) {}
-                                }
-
-                                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                                    if (request?.isForMainFrame == true) {
-                                        handleLoadError(request.url?.toString())
-                                    }
-                                }
-
-                                @Deprecated("Deprecated in Java")
-                                override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
-                                    if (failingUrl == null || failingUrl == targetNewsUrl || failingUrl == view?.url) {
-                                        handleLoadError(failingUrl)
-                                    }
-                                }
-
-                                override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
-                                    if (request?.isForMainFrame == true) {
-                                        val statusCode = errorResponse?.statusCode ?: 200
-                                        if (statusCode >= 400 && statusCode != 401) {
-                                            handleLoadError(request.url?.toString())
-                                        }
-                                    }
-                                }
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("in_app_webview"),
+                        update = { view ->
+                            val wv = view as? WebView ?: return@AndroidView
+                            if (wv.url != targetNewsUrl && targetNewsUrl.isNotBlank() && wv.url == null && currentLoadUrl.isNotBlank()) {
+                                wv.loadUrl(currentLoadUrl)
                             }
-
-                            webChromeClient = object : WebChromeClient() {
-                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                    progress = newProgress / 100f
-                                    if (newProgress >= 100) {
-                                        isLoading = false
-                                    }
-                                }
-
-                                override fun onCreateWindow(
-                                    view: WebView?,
-                                    isDialog: Boolean,
-                                    isUserGesture: Boolean,
-                                    resultMsg: Message?
-                                ): Boolean {
-                                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                                    val tempWebView = WebView(view?.context ?: return false).apply {
-                                        webViewClient = object : WebViewClient() {
-                                            override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
-                                                val newUrl = request?.url?.toString()
-                                                if (!newUrl.isNullOrBlank()) {
-                                                    view?.loadUrl(newUrl)
-                                                }
-                                                return true
-                                            }
-
-                                            @Deprecated("Deprecated in Java")
-                                            override fun shouldOverrideUrlLoading(v: WebView?, newUrl: String?): Boolean {
-                                                if (!newUrl.isNullOrBlank()) {
-                                                    view?.loadUrl(newUrl)
-                                                }
-                                                return true
-                                            }
-                                        }
-                                    }
-                                    transport.webView = tempWebView
-                                    resultMsg.sendToTarget()
-                                    return true
-                                }
-                            }
-
-                            loadUrl(targetNewsUrl)
-                            webViewInstance = this
                         }
-                    },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("in_app_webview"),
-                    update = { view ->
-                        if (view.url != targetNewsUrl && targetNewsUrl.isNotBlank() && view.url == null) {
-                            view.loadUrl(targetNewsUrl)
-                        }
-                    }
-                )
+                    )
+                }
 
                 // Error Overlay (Shown only on severe disconnect, keeping WebView alive so reload works)
                 if (hasError) {
@@ -610,9 +698,9 @@ fun NewspaperDetailScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
                                     onClick = {
-                                        hasError = false
-                                        isLoading = true
-                                        webViewInstance?.loadUrl(targetNewsUrl)
+                                        reloadOrRecreateWebView(
+                                            if (rendererCrashed) currentLoadUrl.ifBlank { targetNewsUrl } else targetNewsUrl
+                                        )
                                     },
                                     modifier = Modifier.testTag("retry_webview_btn")
                                 ) {
@@ -673,7 +761,7 @@ fun NewspaperDetailScreen(
                     ) {
                         IconButton(
                             onClick = { webViewInstance?.goBack() },
-                            enabled = webViewInstance?.canGoBack() == true
+                            enabled = canGoBack
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -682,7 +770,7 @@ fun NewspaperDetailScreen(
                         }
 
                         IconButton(
-                            onClick = { webViewInstance?.loadUrl(targetNewsUrl) }
+                            onClick = { reloadOrRecreateWebView(targetNewsUrl) }
                         ) {
                             Text(
                                 text = if (isBn) "হোম" else "Home",
@@ -706,13 +794,18 @@ fun NewspaperDetailScreen(
                     }
                 }
             }
-        } else {
-            // ==================== CURATED NEWS ARTICLES TAB ====================
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+
+            if (selectedTab == 1) {
+                // ==================== CURATED NEWS ARTICLES TAB ====================
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -800,20 +893,36 @@ fun NewspaperDetailScreen(
                         ArticleCard(
                             article = article,
                             onClick = { onOpenArticle(article.id) },
-                            onToggleSave = { viewModel.toggleSaveArticle(article) }
+                            onToggleSave = { viewModel.toggleSaveArticle(article) },
+                            isBangla = isBn
                         )
                     }
                 }
             }
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            try {
-                webViewInstance?.clearCache(true) // clear RAM and disk cache to keep storage clean
-                webViewInstance?.destroy()
-            } catch (_: Exception) {}
+                }
+            }
         }
     }
 }
+
+internal fun destroyWebViewSafely(view: WebView?) {
+    if (view == null) return
+    try {
+        view.stopLoading()
+        view.onPause()
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.destroy()
+    } catch (_: Exception) {}
+}
+
+internal fun handleWebViewRenderProcessGone(
+    deadView: WebView?,
+    onCleanupActiveView: () -> Unit,
+    onRecover: () -> Unit
+): Boolean {
+    destroyWebViewSafely(deadView)
+    onCleanupActiveView()
+    onRecover()
+    return true
+}
+

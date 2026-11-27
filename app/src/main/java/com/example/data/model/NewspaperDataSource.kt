@@ -1661,7 +1661,11 @@ object NewspaperDataSource {
     )
 
     val allNewspapers: List<Newspaper> by lazy {
-        _baseNewspapers + LocalNewspaperDataSource.localNewspapers + ExtraSourcesDataSource.extraSources + IndiaAndInternationalSources.allSources
+        (_baseNewspapers +
+            ExtraSourcesDataSource.extraSources +
+            LocalNewspaperDataSource.localNewspapers +
+            IndiaAndInternationalSources.allSources
+        ).distinctBy { it.id }
     }
 
     private val byIdMap: Map<String, Newspaper> by lazy {
@@ -1672,15 +1676,42 @@ object NewspaperDataSource {
         allNewspapers.groupBy { it.category }
     }
 
+    private val indianSourcesCached: List<Newspaper> by lazy {
+        allNewspapers.filter { it.category == NewspaperCategory.INDIAN || it.subCategory != null }
+    }
+
+    private val tvNewsSourcesCached: List<Newspaper> by lazy {
+        allNewspapers.filter {
+            it.category == NewspaperCategory.TV_NEWS ||
+                it.subCategory == IndiaAndInternationalSources.SUB_KOLKATA_TV ||
+                it.subCategory == IndiaAndInternationalSources.SUB_TRIPURA_TV
+        }
+    }
+
+    private val magazineSourcesCached: List<Newspaper> by lazy {
+        allNewspapers.filter {
+            it.category == NewspaperCategory.MAGAZINE ||
+                it.subCategory == IndiaAndInternationalSources.SUB_MAGAZINES ||
+                it.subCategory == IndiaAndInternationalSources.SUB_CULTURE
+        }
+    }
+
+    private val localSourcesCached: List<Newspaper> by lazy {
+        allNewspapers.filter {
+            it.category == NewspaperCategory.LOCAL ||
+                (it.region != null && it.category == NewspaperCategory.INDIAN)
+        }
+    }
+
     fun getById(id: String): Newspaper? = byIdMap[id]
 
     fun getByCategory(category: NewspaperCategory): List<Newspaper> {
         return when (category) {
             NewspaperCategory.ALL -> allNewspapers
-            NewspaperCategory.INDIAN -> allNewspapers.filter { it.category == NewspaperCategory.INDIAN || it.subCategory != null }
-            NewspaperCategory.TV_NEWS -> allNewspapers.filter { it.category == NewspaperCategory.TV_NEWS || it.subCategory == IndiaAndInternationalSources.SUB_KOLKATA_TV || it.subCategory == IndiaAndInternationalSources.SUB_TRIPURA_TV }
-            NewspaperCategory.MAGAZINE -> allNewspapers.filter { it.category == NewspaperCategory.MAGAZINE || it.subCategory == IndiaAndInternationalSources.SUB_MAGAZINES || it.subCategory == IndiaAndInternationalSources.SUB_CULTURE }
-            NewspaperCategory.LOCAL -> allNewspapers.filter { it.category == NewspaperCategory.LOCAL || (it.region != null && it.category == NewspaperCategory.INDIAN) }
+            NewspaperCategory.INDIAN -> indianSourcesCached
+            NewspaperCategory.TV_NEWS -> tvNewsSourcesCached
+            NewspaperCategory.MAGAZINE -> magazineSourcesCached
+            NewspaperCategory.LOCAL -> localSourcesCached
             else -> byCategoryMap[category] ?: emptyList()
         }
     }

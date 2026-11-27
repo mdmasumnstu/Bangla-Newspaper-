@@ -95,7 +95,7 @@ object LocalNewspaperDataSource {
         // 2. RANGPUR REGION (11)
         // ==========================================
         Newspaper(
-            id = "amader_protidin",
+            id = "amader_protidin_local",
             name = "Amader Protidin",
             banglaName = "আমাদের প্রতিদিন",
             category = NewspaperCategory.LOCAL,
@@ -821,7 +821,7 @@ object LocalNewspaperDataSource {
             region = "Khulna Region"
         ),
         Newspaper(
-            id = "one_news_bd",
+            id = "one_news_bd_local",
             name = "One News BD",
             banglaName = "ওয়ান নিউজ বিডি",
             category = NewspaperCategory.LOCAL,

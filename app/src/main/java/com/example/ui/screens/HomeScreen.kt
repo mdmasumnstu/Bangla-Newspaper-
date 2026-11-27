@@ -83,6 +83,7 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val strings by viewModel.appStrings.collectAsStateWithLifecycle()
+    val isBn = strings == com.example.util.AppStrings.Bangla
     val breakingNews by viewModel.breakingNews.collectAsStateWithLifecycle()
     val topNews by viewModel.topNews.collectAsStateWithLifecycle()
     val allArticles by viewModel.allArticles.collectAsStateWithLifecycle()
@@ -178,17 +179,18 @@ fun HomeScreen(
             ) {
                 // Breaking News Banner
                 if (breakingNews.isNotEmpty()) {
-                    item {
+                    item(key = "breaking_banner") {
                         BreakingNewsBanner(
                             breakingArticles = breakingNews,
-                            onClick = { onOpenArticle(it) }
+                            onClick = { onOpenArticle(it) },
+                            isBangla = isBn
                         )
                     }
                 }
 
                 // Top News Carousel
                 if (topNews.isNotEmpty()) {
-                    item {
+                    item(key = "top_carousel") {
                         Column {
                             Text(
                                 text = strings.topNews,
@@ -199,14 +201,15 @@ fun HomeScreen(
                             )
                             TopNewsCarousel(
                                 articles = topNews,
-                                onArticleClick = { onOpenArticle(it) }
+                                onArticleClick = { onOpenArticle(it) },
+                                isBangla = isBn
                             )
                         }
                     }
                 }
 
                 // Featured Bangladeshi Newspapers Grid
-                item {
+                item(key = "featured_sources") {
                     Column {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -232,10 +235,11 @@ fun HomeScreen(
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        val topNewspapers = remember(favoriteIds) {
+                        val favSet = remember(favoriteIds) { favoriteIds.toSet() }
+                        val topNewspapers = remember(favSet) {
                             val ids = listOf("prothom_alo", "the_daily_star", "ittefaq", "bdnews24", "kaler_kantho", "somokal")
                             ids.mapNotNull { id ->
-                                NewspaperDataSource.getById(id)?.copy(isFavorite = favoriteIds.contains(id))
+                                NewspaperDataSource.getById(id)?.copy(isFavorite = favSet.contains(id))
                             }
                         }
 
@@ -247,14 +251,16 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 rowPapers.forEach { newspaper ->
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        NewspaperGridCard(
-                                            newspaper = newspaper,
-                                            onClick = { onOpenNewspaper(newspaper.id) },
-                                            onToggleFavorite = {
-                                                viewModel.toggleFavoriteNewspaper(newspaper.id)
-                                            }
-                                        )
+                                    androidx.compose.runtime.key(newspaper.id) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            NewspaperGridCard(
+                                                newspaper = newspaper,
+                                                onClick = { onOpenNewspaper(newspaper.id) },
+                                                onToggleFavorite = {
+                                                    viewModel.toggleFavoriteNewspaper(newspaper.id)
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                                 repeat(3 - rowPapers.size) {
@@ -266,7 +272,7 @@ fun HomeScreen(
                 }
 
                 // Latest News Section Header
-                item {
+                item(key = "latest_header") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -310,11 +316,12 @@ fun HomeScreen(
                     ArticleCard(
                         article = article,
                         onClick = { onOpenArticle(article.id) },
-                        onToggleSave = { viewModel.toggleSaveArticle(article) }
+                        onToggleSave = { viewModel.toggleSaveArticle(article) },
+                        isBangla = isBn
                     )
                 }
 
-                item {
+                item(key = "home_bottom_spacer") {
                     Spacer(modifier = Modifier.height(16.dp))
                 }
             }

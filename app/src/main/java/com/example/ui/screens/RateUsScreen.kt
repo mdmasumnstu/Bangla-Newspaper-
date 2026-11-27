@@ -199,7 +199,7 @@ fun RateUsScreen(
             OutlinedButton(
                 onClick = {
                     val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
-                        data = Uri.parse("mailto:mdmasumsps@gmail.com")
+                        data = Uri.parse("mailto:mdmasumice@gmail.com")
                         putExtra(Intent.EXTRA_SUBJECT, "NewsHub BD Feedback - Rating: $rating Stars")
                         putExtra(Intent.EXTRA_TEXT, feedback.ifBlank { "Here is my feedback on NewsHub BD:" })
                     }

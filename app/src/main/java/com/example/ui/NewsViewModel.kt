@@ -12,6 +12,7 @@ import com.example.data.model.NewspaperDataSource
 import com.example.data.repository.NewsRepository
 import com.example.util.AppStrings
 import com.example.util.NotificationHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -75,8 +77,16 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val _activeCategory = MutableStateFlow<NewspaperCategory?>(null)
     val activeCategory: StateFlow<NewspaperCategory?> = _activeCategory.asStateFlow()
 
+    private data class NavHistoryEntry(
+        val screen: ScreenDestination,
+        val articleId: String?,
+        val newspaperId: String?,
+        val webUrlOverride: String?,
+        val category: NewspaperCategory?
+    )
+
     // Screen navigation history for Android back button
-    private val navBackStack = mutableListOf<ScreenDestination>()
+    private val navBackStack = mutableListOf<NavHistoryEntry>()
 
     // Data streams (pre-seeded with initial articles for instantaneous, zero-delay cold start)
     val breakingNews: StateFlow<List<ArticleEntity>> = repository.breakingNews
@@ -124,8 +134,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         favoriteNewspaperIds,
         _sourcesCategoryFilter,
         _sourcesRegionFilter,
-        _sourcesSearchQuery
+        _sourcesSearchQuery.debounce { if (it.isEmpty()) 0L else 80L }
     ) { favIds, category, region, query ->
+        val favSet = favIds.toSet()
         val baseList = if (category == NewspaperCategory.ALL) {
             NewspaperDataSource.allNewspapers
         } else {
@@ -155,9 +166,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         queried.map { newspaper ->
-            newspaper.copy(isFavorite = favIds.contains(newspaper.id))
+            newspaper.copy(isFavorite = newspaper.id in favSet)
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), NewspaperDataSource.allNewspapers)
 
     // Search Screen State
     private val _globalSearchQuery = MutableStateFlow("")
@@ -183,6 +196,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 repository.searchArticles(query),
                 favoriteNewspaperIds
             ) { articles, favIds ->
+                val favSet = favIds.toSet()
                 val basePapers = if (catFilter == NewspaperCategory.ALL) {
                     NewspaperDataSource.allNewspapers
                 } else {
@@ -197,7 +211,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                         val searchable = "${item.name} ${item.banglaName} ${item.category.displayName} ${item.category.banglaName} ${item.tagline} ${item.region.orEmpty()}".lowercase()
                         tokens.all { searchable.contains(it) }
                     }
-                }.map { it.copy(isFavorite = favIds.contains(it.id)) }
+                }.map { it.copy(isFavorite = it.id in favSet) }
 
                 val matchingArticles = if (catFilter == NewspaperCategory.ALL) {
                     articles
@@ -215,7 +229,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     matchingNewspapers = matchingPapers,
                     matchingArticles = matchingArticles
                 )
-            }
+            }.flowOn(Dispatchers.Default)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), NewsSearchResult())
 
@@ -235,7 +249,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
-    private val _snackbarMessage = MutableSharedFlow<String>()
+    private val _snackbarMessage = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarMessage = _snackbarMessage.asSharedFlow()
 
     // Rating & Feedback
@@ -358,39 +372,54 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openArticle(articleId: String) {
+        pushScreenState(ScreenDestination.ARTICLE_DETAIL)
         _activeArticleId.value = articleId
-        pushScreen(ScreenDestination.ARTICLE_DETAIL)
     }
 
     fun openNewspaper(newspaperId: String, customUrl: String? = null) {
+        pushScreenState(ScreenDestination.NEWSPAPER_DETAIL)
         _activeNewspaperId.value = newspaperId
         _activeWebUrlOverride.value = customUrl
-        pushScreen(ScreenDestination.NEWSPAPER_DETAIL)
     }
 
     fun openCategory(category: NewspaperCategory) {
+        pushScreenState(ScreenDestination.CATEGORY_VIEW)
         _activeCategory.value = category
-        pushScreen(ScreenDestination.CATEGORY_VIEW)
     }
 
     fun openTvChannels() {
-        pushScreen(ScreenDestination.TV_CHANNELS)
+        pushScreenState(ScreenDestination.TV_CHANNELS)
     }
 
     fun openSearch() {
-        pushScreen(ScreenDestination.SEARCH)
+        pushScreenState(ScreenDestination.SEARCH)
     }
 
     fun pushScreen(destination: ScreenDestination) {
-        if (_currentScreen.value != destination) {
-            navBackStack.add(_currentScreen.value)
-            _currentScreen.value = destination
-        }
+        pushScreenState(destination)
+    }
+
+    private fun pushScreenState(destination: ScreenDestination) {
+        navBackStack.add(
+            NavHistoryEntry(
+                screen = _currentScreen.value,
+                articleId = _activeArticleId.value,
+                newspaperId = _activeNewspaperId.value,
+                webUrlOverride = _activeWebUrlOverride.value,
+                category = _activeCategory.value
+            )
+        )
+        _currentScreen.value = destination
     }
 
     fun handleBack(): Boolean {
         if (navBackStack.isNotEmpty()) {
-            _currentScreen.value = navBackStack.removeAt(navBackStack.size - 1)
+            val previous = navBackStack.removeAt(navBackStack.size - 1)
+            _activeArticleId.value = previous.articleId
+            _activeNewspaperId.value = previous.newspaperId
+            _activeWebUrlOverride.value = previous.webUrlOverride
+            _activeCategory.value = previous.category
+            _currentScreen.value = previous.screen
             return true
         } else if (_selectedTab.value != BottomTab.HOME) {
             _selectedTab.value = BottomTab.HOME

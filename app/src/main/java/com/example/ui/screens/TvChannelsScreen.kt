@@ -248,8 +248,16 @@ enum class TvChannelCategory(
     );
 
     companion object {
+        private val channelToCategoryMap: Map<String, TvChannelCategory> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            buildMap {
+                TvChannelCategory.entries.forEach { cat ->
+                    cat.channelIds.forEach { id -> put(id, cat) }
+                }
+            }
+        }
+
         fun findCategory(channelId: String): TvChannelCategory {
-            return entries.firstOrNull { it.channelIds.contains(channelId) } ?: NEWS
+            return channelToCategoryMap[channelId] ?: NEWS
         }
     }
 }
@@ -275,29 +283,46 @@ fun TvChannelsScreen(
     var selectedCategoryFilter by remember { mutableStateOf<TvChannelCategory?>(null) }
     var viewMode by remember { mutableStateOf(TvViewMode.GRID) }
 
-    // Resolve channel objects from data source
-    val allChannels = remember(favoriteIds) {
+    // Resolve channel objects from data source with O(1) favorite lookup
+    val favSet = remember(favoriteIds) { favoriteIds.toSet() }
+    val allChannels = remember(favSet) {
         val allTvIds = TvChannelCategory.entries.flatMap { it.channelIds }
         allTvIds.mapNotNull { id ->
             NewspaperDataSource.getById(id)?.copy(
-                isFavorite = favoriteIds.contains(id)
+                isFavorite = favSet.contains(id)
             )
         }
     }
 
+    val categoryCounts = remember(allChannels) {
+        allChannels.groupingBy { TvChannelCategory.findCategory(it.id) }.eachCount()
+    }
+
     // Filtered channels based on search and category
     val filteredChannels = remember(searchQuery, selectedCategoryFilter, allChannels) {
+        val trimmed = searchQuery.trim()
         allChannels.filter { channel ->
             val matchesCategory = selectedCategoryFilter == null ||
                 TvChannelCategory.findCategory(channel.id) == selectedCategoryFilter
 
-            val matchesSearch = searchQuery.isBlank() ||
-                channel.name.contains(searchQuery, ignoreCase = true) ||
-                channel.banglaName.contains(searchQuery, ignoreCase = true) ||
-                channel.websiteUrl.contains(searchQuery, ignoreCase = true) ||
-                channel.tagline.contains(searchQuery, ignoreCase = true)
+            val matchesSearch = trimmed.isEmpty() ||
+                channel.name.contains(trimmed, ignoreCase = true) ||
+                channel.banglaName.contains(trimmed, ignoreCase = true) ||
+                channel.websiteUrl.contains(trimmed, ignoreCase = true) ||
+                channel.tagline.contains(trimmed, ignoreCase = true)
 
             matchesCategory && matchesSearch
+        }
+    }
+
+    val groupedChannels = remember(filteredChannels, selectedCategoryFilter) {
+        if (selectedCategoryFilter != null) {
+            listOf(selectedCategoryFilter!! to filteredChannels)
+        } else {
+            TvChannelCategory.entries.mapNotNull { category ->
+                val list = filteredChannels.filter { TvChannelCategory.findCategory(it.id) == category }
+                if (list.isNotEmpty()) category to list else null
+            }
         }
     }
 
@@ -317,12 +342,16 @@ fun TvChannelsScreen(
     }
 
     val onShareUrl: (String, String) -> Unit = { url, name ->
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, name)
-            putExtra(Intent.EXTRA_TEXT, "$name: $url")
+        try {
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, name)
+                putExtra(Intent.EXTRA_TEXT, "$name: $url")
+            }
+            context.startActivity(Intent.createChooser(shareIntent, "Share $name link"))
+        } catch (_: Exception) {
+            Toast.makeText(context, "No app available to share", Toast.LENGTH_SHORT).show()
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Share $name link"))
     }
 
     Column(
@@ -437,7 +466,7 @@ fun TvChannelsScreen(
                 contentPadding = PaddingValues(horizontal = 2.dp)
             ) {
                 // "All" chip
-                item {
+                item(key = "tv_cat_all") {
                     FilterChip(
                         selected = selectedCategoryFilter == null,
                         onClick = { selectedCategoryFilter = null },
@@ -456,9 +485,9 @@ fun TvChannelsScreen(
                     )
                 }
 
-                items(TvChannelCategory.entries.toTypedArray()) { cat ->
+                items(TvChannelCategory.entries, key = { it.id }) { cat ->
                     val isSelected = selectedCategoryFilter == cat
-                    val count = allChannels.count { TvChannelCategory.findCategory(it.id) == cat }
+                    val count = categoryCounts[cat] ?: 0
                     FilterChip(
                         selected = isSelected,
                         onClick = {
@@ -502,8 +531,7 @@ fun TvChannelsScreen(
             when (viewMode) {
                 TvViewMode.GRID -> {
                     TvChannelsGridView(
-                        channels = filteredChannels,
-                        selectedCategory = selectedCategoryFilter,
+                        groupedChannels = groupedChannels,
                         onOpenNewspaper = onOpenNewspaper,
                         onLaunchUrl = onLaunchUrl,
                         onCopyUrl = onCopyUrl,
@@ -513,8 +541,7 @@ fun TvChannelsScreen(
                 }
                 TvViewMode.LIST -> {
                     TvChannelsListView(
-                        channels = filteredChannels,
-                        selectedCategory = selectedCategoryFilter,
+                        groupedChannels = groupedChannels,
                         onOpenNewspaper = onOpenNewspaper,
                         onLaunchUrl = onLaunchUrl,
                         onCopyUrl = onCopyUrl,
@@ -532,8 +559,7 @@ fun TvChannelsScreen(
  */
 @Composable
 private fun TvChannelsGridView(
-    channels: List<Newspaper>,
-    selectedCategory: TvChannelCategory?,
+    groupedChannels: List<Pair<TvChannelCategory, List<Newspaper>>>,
     onOpenNewspaper: (String) -> Unit,
     onLaunchUrl: (String) -> Unit,
     onCopyUrl: (String, String) -> Unit,
@@ -549,38 +575,15 @@ private fun TvChannelsGridView(
             .fillMaxSize()
             .testTag("tv_channels_grid")
     ) {
-        // If viewing all categories, group them with headers
-        if (selectedCategory == null) {
-            TvChannelCategory.entries.forEach { category ->
-                val categoryChannels = channels.filter { TvChannelCategory.findCategory(it.id) == category }
-                if (categoryChannels.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        TvCategoryHeader(category = category, count = categoryChannels.size)
-                    }
-
-                    items(categoryChannels, key = { it.id }) { channel ->
-                        TvChannelGridCard(
-                            channel = channel,
-                            category = category,
-                            onOpenNewspaper = { onOpenNewspaper(channel.id) },
-                            onLaunchUrl = { onLaunchUrl(channel.websiteUrl) },
-                            onCopyUrl = { onCopyUrl(channel.websiteUrl, channel.name) },
-                            onShareUrl = { onShareUrl(channel.websiteUrl, channel.name) },
-                            onToggleFavorite = { onToggleFavorite(channel.id) }
-                        )
-                    }
-                }
-            }
-        } else {
-            // Filtered to a single category
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                TvCategoryHeader(category = selectedCategory, count = channels.size)
+        groupedChannels.forEach { (category, categoryChannels) ->
+            item(key = "header_${category.id}", span = { GridItemSpan(maxLineSpan) }) {
+                TvCategoryHeader(category = category, count = categoryChannels.size)
             }
 
-            items(channels, key = { it.id }) { channel ->
+            items(categoryChannels, key = { it.id }) { channel ->
                 TvChannelGridCard(
                     channel = channel,
-                    category = selectedCategory,
+                    category = category,
                     onOpenNewspaper = { onOpenNewspaper(channel.id) },
                     onLaunchUrl = { onLaunchUrl(channel.websiteUrl) },
                     onCopyUrl = { onCopyUrl(channel.websiteUrl, channel.name) },
@@ -597,8 +600,7 @@ private fun TvChannelsGridView(
  */
 @Composable
 private fun TvChannelsListView(
-    channels: List<Newspaper>,
-    selectedCategory: TvChannelCategory?,
+    groupedChannels: List<Pair<TvChannelCategory, List<Newspaper>>>,
     onOpenNewspaper: (String) -> Unit,
     onLaunchUrl: (String) -> Unit,
     onCopyUrl: (String, String) -> Unit,
@@ -612,36 +614,15 @@ private fun TvChannelsListView(
             .fillMaxSize()
             .testTag("tv_channels_list")
     ) {
-        if (selectedCategory == null) {
-            TvChannelCategory.entries.forEach { category ->
-                val categoryChannels = channels.filter { TvChannelCategory.findCategory(it.id) == category }
-                if (categoryChannels.isNotEmpty()) {
-                    item {
-                        TvCategoryHeader(category = category, count = categoryChannels.size)
-                    }
-
-                    items(categoryChannels, key = { it.id }) { channel ->
-                        TvChannelListCard(
-                            channel = channel,
-                            category = category,
-                            onOpenNewspaper = { onOpenNewspaper(channel.id) },
-                            onLaunchUrl = { onLaunchUrl(channel.websiteUrl) },
-                            onCopyUrl = { onCopyUrl(channel.websiteUrl, channel.name) },
-                            onShareUrl = { onShareUrl(channel.websiteUrl, channel.name) },
-                            onToggleFavorite = { onToggleFavorite(channel.id) }
-                        )
-                    }
-                }
-            }
-        } else {
-            item {
-                TvCategoryHeader(category = selectedCategory, count = channels.size)
+        groupedChannels.forEach { (category, categoryChannels) ->
+            item(key = "list_header_${category.id}") {
+                TvCategoryHeader(category = category, count = categoryChannels.size)
             }
 
-            items(channels, key = { it.id }) { channel ->
+            items(categoryChannels, key = { it.id }) { channel ->
                 TvChannelListCard(
                     channel = channel,
-                    category = selectedCategory,
+                    category = category,
                     onOpenNewspaper = { onOpenNewspaper(channel.id) },
                     onLaunchUrl = { onLaunchUrl(channel.websiteUrl) },
                     onCopyUrl = { onCopyUrl(channel.websiteUrl, channel.name) },
@@ -753,11 +734,15 @@ fun TvChannelLogoBadge(
             contentAlignment = Alignment.Center
         ) {
             if (!imageFailed && currentUrl.isNotBlank()) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
+                val logoRequest = remember(context, currentUrl) {
+                    ImageRequest.Builder(context)
                         .data(currentUrl)
-                        .crossfade(true)
-                        .build(),
+                        .size(128)
+                        .crossfade(false)
+                        .build()
+                }
+                AsyncImage(
+                    model = logoRequest,
                     contentDescription = "${channel.name} Logo",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
@@ -772,18 +757,15 @@ fun TvChannelLogoBadge(
                 )
             } else {
                 // High-polish brand gradient fallback with channel abbreviation
+                val gradientBrush = remember(brandColor) {
+                    Brush.linearGradient(
+                        listOf(brandColor, brandColor.copy(alpha = 0.82f))
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    brandColor,
-                                    brandColor.copy(alpha = 0.82f)
-                                )
-                            ),
-                            shape = RoundedCornerShape(10.dp)
-                        ),
+                        .background(gradientBrush, shape = RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

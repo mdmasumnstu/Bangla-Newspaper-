@@ -22,8 +22,19 @@ class RssFeedFetcher {
     private val client = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(4, TimeUnit.SECONDS)
+        .callTimeout(8, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
+
+    private val parserFactory: XmlPullParserFactory? by lazy {
+        try {
+            XmlPullParserFactory.newInstance().apply {
+                isNamespaceAware = false
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private val userAgent = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
 
@@ -61,7 +72,7 @@ class RssFeedFetcher {
         val articles = mutableListOf<ArticleEntity>()
         try {
             val parser: XmlPullParser = try {
-                XmlPullParserFactory.newInstance().newPullParser()
+                parserFactory?.newPullParser() ?: Xml.newPullParser()
             } catch (_: Exception) {
                 Xml.newPullParser()
             }
@@ -184,34 +195,27 @@ class RssFeedFetcher {
     }
 
     private fun cleanHtml(html: String): String {
-        return html.replace(Regex("<.*?>"), " ")
+        return HTML_TAG_REGEX.replace(html, " ")
             .replace("&nbsp;", " ")
             .replace("&amp;", "&")
             .replace("&quot;", "\"")
             .replace("&#39;", "'")
             .replace("&lt;", "<")
             .replace("&gt;", ">")
-            .replace(Regex("\\s+"), " ")
+            .replace(WHITESPACE_REGEX, " ")
             .trim()
     }
 
     private fun extractImageFromHtml(html: String): String {
-        val matcher = Pattern.compile("<img[^>]+src=[\"']([^\"']+)[\"']").matcher(html)
+        val matcher = IMG_SRC_PATTERN.matcher(html)
         return if (matcher.find()) matcher.group(1) ?: "" else ""
     }
 
     private fun parseDateMillis(dateStr: String): Long {
         if (dateStr.isBlank()) return System.currentTimeMillis()
-        val formats = listOf(
-            "EEE, dd MMM yyyy HH:mm:ss Z",
-            "EEE, dd MMM yyyy HH:mm:ss z",
-            "yyyy-MM-dd'T'HH:mm:ssXXX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
-            "yyyy-MM-dd'T'HH:mm:ss'Z'"
-        )
-        for (pattern in formats) {
+        val formatters = DATE_FORMATTERS.get() ?: return System.currentTimeMillis()
+        for (sdf in formatters) {
             try {
-                val sdf = SimpleDateFormat(pattern, Locale.ENGLISH)
                 val date = sdf.parse(dateStr)
                 if (date != null) return date.time
             } catch (_: Exception) {}
@@ -231,6 +235,22 @@ class RssFeedFetcher {
             hours < 24 -> "$hours hour${if (hours > 1) "s" else ""} ago"
             days < 7 -> "$days day${if (days > 1) "s" else ""} ago"
             else -> "Recent"
+        }
+    }
+
+    companion object {
+        private val HTML_TAG_REGEX = Regex("<.*?>")
+        private val WHITESPACE_REGEX = Regex("\\s+")
+        private val IMG_SRC_PATTERN = Pattern.compile("<img[^>]+src=[\"']([^\"']+)[\"']")
+        private val DATE_PATTERNS = listOf(
+            "EEE, dd MMM yyyy HH:mm:ss Z",
+            "EEE, dd MMM yyyy HH:mm:ss z",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        )
+        private val DATE_FORMATTERS = ThreadLocal.withInitial {
+            DATE_PATTERNS.map { pattern -> SimpleDateFormat(pattern, Locale.ENGLISH) }
         }
     }
 }

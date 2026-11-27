@@ -76,9 +76,10 @@ fun IndianMediaScreen(
     var selectedSubCat by remember { mutableStateOf(IndiaAndInternationalSources.SUB_ALL_INDIAN) }
     var searchQuery by remember { mutableStateOf("") }
 
-    val allIndianSources = remember(favoriteIds) {
+    val favSet = remember(favoriteIds) { favoriteIds.toSet() }
+    val allIndianSources = remember(favSet) {
         IndiaAndInternationalSources.indianNewspapersList.map { newspaper ->
-            newspaper.copy(isFavorite = favoriteIds.contains(newspaper.id))
+            newspaper.copy(isFavorite = favSet.contains(newspaper.id))
         }
     }
 
@@ -92,7 +93,7 @@ fun IndianMediaScreen(
         if (searchQuery.isBlank()) {
             bySubCat
         } else {
-            val tokens = searchQuery.trim().lowercase().split("\\s+".toRegex()).filter { it.isNotEmpty() }
+            val tokens = searchQuery.trim().lowercase().split(INDIAN_WHITESPACE_REGEX).filter { it.isNotEmpty() }
             bySubCat.filter { item ->
                 val searchable = "${item.name} ${item.banglaName} ${item.tagline} ${item.subCategory.orEmpty()} ${item.region.orEmpty()}".lowercase()
                 tokens.all { searchable.contains(it) }
@@ -296,7 +297,7 @@ fun IndianMediaScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // TV channels quick shortcut banner
-                item(span = { GridItemSpan(3) }) {
+                item(key = "indian_tv_banner", span = { GridItemSpan(3) }) {
                     Card(
                         onClick = { viewModel.openTvChannels() },
                         colors = CardDefaults.cardColors(
@@ -365,10 +366,12 @@ fun IndianMediaScreen(
                     )
                 }
 
-                item(span = { GridItemSpan(3) }) {
+                item(key = "indian_bottom_spacer", span = { GridItemSpan(3) }) {
                     Spacer(modifier = Modifier.height(24.dp))
                 }
             }
         }
     }
 }
+
+private val INDIAN_WHITESPACE_REGEX = "\\s+".toRegex()

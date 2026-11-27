@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -86,6 +84,7 @@ import com.example.ui.BottomTab
 import com.example.ui.theme.BreakingRed
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.StarGold
+import com.example.util.ShareHelper
 import com.example.util.TvChannelLogos
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -94,10 +93,12 @@ import kotlinx.coroutines.launch
 fun BreakingNewsBanner(
     breakingArticles: List<ArticleEntity>,
     onClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isBangla: Boolean = false
 ) {
     if (breakingArticles.isEmpty()) return
     val article = breakingArticles.first()
+    val context = LocalContext.current
 
     Card(
         modifier = modifier
@@ -108,11 +109,7 @@ fun BreakingNewsBanner(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
         ),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.horizontalGradient(
-                listOf(BreakingRed.copy(alpha = 0.5f), Color.Transparent)
-            )
-        )
+        border = BorderStroke(1.dp, BreakingRed.copy(alpha = 0.35f))
     ) {
         Row(
             modifier = Modifier
@@ -143,6 +140,20 @@ fun BreakingNewsBanner(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
             )
+
+            IconButton(
+                onClick = { ShareHelper.shareArticle(context, article, isBangla) },
+                modifier = Modifier
+                    .size(36.dp)
+                    .testTag("breaking_share_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Share,
+                    contentDescription = if (isBangla) "ব্রেকিং নিউজ শেয়ার করুন" else "Share breaking news",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -151,7 +162,8 @@ fun BreakingNewsBanner(
 fun TopNewsCarousel(
     articles: List<ArticleEntity>,
     onArticleClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isBangla: Boolean = false
 ) {
     if (articles.isEmpty()) return
 
@@ -189,11 +201,16 @@ fun TopNewsCarousel(
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
+                    val context = LocalContext.current
+                    val heroImageRequest = remember(context, article.imageUrl) {
+                        ImageRequest.Builder(context)
                             .data(article.imageUrl)
-                            .crossfade(true)
-                            .build(),
+                            .size(720, 420)
+                            .crossfade(150)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = heroImageRequest,
                         contentDescription = article.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -203,17 +220,32 @@ fun TopNewsCarousel(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = 0.4f),
-                                        Color.Black.copy(alpha = 0.85f)
-                                    ),
-                                    startY = 50f
-                                )
-                            )
+                            .background(HeroScrimBrush)
                     )
+
+                    // Quick Share button in top-right corner
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .size(38.dp)
+                    ) {
+                        IconButton(
+                            onClick = { ShareHelper.shareArticle(context, article, isBangla) },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("top_news_share_btn_$page")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = if (isBangla) "সংবাদটি শেয়ার করুন" else "Share article",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
 
                     // Content on card
                     Column(
@@ -294,7 +326,8 @@ fun ArticleCard(
     article: ArticleEntity,
     onClick: () -> Unit,
     onToggleSave: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isBangla: Boolean = false
 ) {
     val context = LocalContext.current
 
@@ -307,11 +340,7 @@ fun ArticleCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.horizontalGradient(
-                listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-            )
-        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Row(
@@ -320,12 +349,16 @@ fun ArticleCard(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val thumbRequest = remember(context, article.imageUrl) {
+                ImageRequest.Builder(context)
+                    .data(article.imageUrl)
+                    .size(240, 200)
+                    .crossfade(false)
+                    .build()
+            }
             // Thumbnail image
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(article.imageUrl)
-                    .crossfade(true)
-                    .build(),
+                model = thumbRequest,
                 contentDescription = article.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -393,19 +426,12 @@ fun ArticleCard(
                         }
 
                         IconButton(
-                            onClick = {
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    putExtra(Intent.EXTRA_TEXT, "${article.title}\n\nRead on NewsHub BD:\n${article.articleUrl}")
-                                    type = "text/plain"
-                                }
-                                val shareIntent = Intent.createChooser(sendIntent, null)
-                                context.startActivity(shareIntent)
-                            },
-                            modifier = Modifier.size(32.dp).testTag("share_btn_${article.id}")
+                            onClick = { ShareHelper.shareArticle(context, article, isBangla) },
+                            modifier = Modifier.size(36.dp).testTag("share_btn_${article.id}")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Share,
-                                contentDescription = "Share",
+                                contentDescription = if (isBangla) "সংবাদটি শেয়ার করুন" else "Share article",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -433,11 +459,7 @@ fun NewspaperCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.horizontalGradient(
-                listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-            )
-        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Row(
@@ -472,11 +494,16 @@ fun NewspaperCard(
                             .padding(if (!itemLogoFailed) 4.dp else 0.dp)
                     ) {
                         if (!itemLogoFailed && currentLogoUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current)
+                            val context = LocalContext.current
+                            val logoRequest = remember(context, currentLogoUrl) {
+                                ImageRequest.Builder(context)
                                     .data(currentLogoUrl)
-                                    .crossfade(true)
-                                    .build(),
+                                    .size(128)
+                                    .crossfade(false)
+                                    .build()
+                            }
+                            AsyncImage(
+                                model = logoRequest,
                                 contentDescription = newspaper.name,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
@@ -547,14 +574,7 @@ fun NewspaperGridCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.verticalGradient(
-                listOf(
-                    Color(newspaper.primaryColorHex).copy(alpha = 0.35f),
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                )
-            )
-        ),
+        border = BorderStroke(1.dp, Color(newspaper.primaryColorHex).copy(alpha = 0.28f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
     ) {
         Box(
@@ -605,11 +625,16 @@ fun NewspaperGridCard(
                             .padding(if (!imageFailed) 4.dp else 0.dp)
                     ) {
                         if (!imageFailed && currentUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current)
+                            val context = LocalContext.current
+                            val gridLogoRequest = remember(context, currentUrl) {
+                                ImageRequest.Builder(context)
                                     .data(currentUrl)
-                                    .crossfade(true)
-                                    .build(),
+                                    .size(128)
+                                    .crossfade(false)
+                                    .build()
+                            }
+                            AsyncImage(
+                                model = gridLogoRequest,
                                 contentDescription = newspaper.name,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
@@ -770,24 +795,6 @@ fun NewsHubBottomNavigation(
         )
 
         NavigationBarItem(
-            selected = selectedTab == BottomTab.INDIAN_MEDIA,
-            onClick = { onTabSelected(BottomTab.INDIAN_MEDIA) },
-            icon = {
-                Icon(
-                    imageVector = Icons.Filled.Public,
-                    contentDescription = "Indian Media"
-                )
-            },
-            label = { Text(if (isBn) "ভারতীয় মিডিয়া" else "Indian Media", fontSize = 11.sp, maxLines = 1) },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = MaterialTheme.colorScheme.primary,
-                selectedTextColor = MaterialTheme.colorScheme.primary,
-                indicatorColor = MaterialTheme.colorScheme.primaryContainer
-            ),
-            modifier = Modifier.testTag("bottom_tab_indian_media")
-        )
-
-        NavigationBarItem(
             selected = selectedTab == BottomTab.FAVORITES,
             onClick = { onTabSelected(BottomTab.FAVORITES) },
             icon = {
@@ -824,3 +831,12 @@ fun NewsHubBottomNavigation(
         )
     }
 }
+
+private val HeroScrimBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color.Transparent,
+        Color.Black.copy(alpha = 0.4f),
+        Color.Black.copy(alpha = 0.85f)
+    ),
+    startY = 50f
+)

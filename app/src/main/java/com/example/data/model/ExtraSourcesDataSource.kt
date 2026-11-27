@@ -1190,7 +1190,7 @@ object ExtraSourcesDataSource {
             primaryColorHex = 0xFF0D47A1
         ),
         Newspaper(
-            id = "arthosuchak",
+            id = "arthosuchak_stock",
             name = "Arthosuchak",
             banglaName = "অর্থসূচক",
             category = NewspaperCategory.STOCK_MARKET,
@@ -1199,7 +1199,7 @@ object ExtraSourcesDataSource {
             primaryColorHex = 0xFF1565C0
         ),
         Newspaper(
-            id = "share_bazar_news",
+            id = "share_bazar_news_stock",
             name = "Share Bazar News",
             banglaName = "শেয়ার বাজার নিউজ",
             category = NewspaperCategory.STOCK_MARKET,
@@ -1280,7 +1280,7 @@ object ExtraSourcesDataSource {
             primaryColorHex = 0xFF00695C
         ),
         Newspaper(
-            id = "ajker_bazzar",
+            id = "ajker_bazzar_stock",
             name = "Ajker Bazzar",
             banglaName = "আজকের বাজার",
             category = NewspaperCategory.STOCK_MARKET,
@@ -1298,7 +1298,7 @@ object ExtraSourcesDataSource {
             primaryColorHex = 0xFF303F9F
         ),
         Newspaper(
-            id = "arthoniteer_kagoj",
+            id = "arthoniteer_kagoj_stock",
             name = "Arthoniteer Kagoj",
             banglaName = "অর্থনীতির কাগজ",
             category = NewspaperCategory.STOCK_MARKET,

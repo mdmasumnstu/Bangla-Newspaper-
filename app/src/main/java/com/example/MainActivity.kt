@@ -220,7 +220,6 @@ fun NewsHubApp(
                                     )
                                     BottomTab.FAVORITES -> FavoritesScreen(
                                         viewModel = viewModel,
-                                        onOpenArticle = { id -> viewModel.openArticle(id) },
                                         onOpenNewspaper = { id -> viewModel.openNewspaper(id) },
                                         onExploreSources = { viewModel.navigateToTab(BottomTab.SOURCES) },
                                         onOpenMenu = { scope.launch { drawerState.open() } }
@@ -248,8 +247,9 @@ fun NewsHubApp(
                                 }
                             }
                             ScreenDestination.NEWSPAPER_DETAIL -> {
+                                val webUrlOverride by viewModel.activeWebUrlOverride.collectAsStateWithLifecycle()
                                 activeNewspaperId?.let { newspaperId ->
-                                    key(newspaperId) {
+                                    key(newspaperId, webUrlOverride) {
                                         NewspaperDetailScreen(
                                             newspaperId = newspaperId,
                                             viewModel = viewModel,

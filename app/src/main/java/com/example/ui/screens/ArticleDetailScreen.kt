@@ -1,8 +1,9 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,12 +36,14 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -60,6 +63,7 @@ import com.example.data.model.NewspaperDataSource
 import com.example.ui.NewsViewModel
 import com.example.ui.theme.BreakingRed
 import com.example.ui.theme.EmeraldPrimary
+import com.example.util.ShareHelper
 import com.example.util.TvChannelLogos
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,6 +88,20 @@ fun ArticleDetailScreen(
     }
 
     val currentArticle = article!!
+    val scrollState = rememberScrollState()
+    val readingProgress by remember(scrollState) {
+        derivedStateOf {
+            calculateReadingProgress(
+                scrollValue = scrollState.value,
+                maxScrollValue = scrollState.maxValue
+            )
+        }
+    }
+    val animatedReadingProgress by animateFloatAsState(
+        targetValue = readingProgress,
+        animationSpec = tween(durationMillis = 80),
+        label = "article_reading_progress"
+    )
 
     Column(modifier = modifier.fillMaxSize()) {
         CenterAlignedTopAppBar(
@@ -116,24 +134,12 @@ fun ArticleDetailScreen(
                     )
                 }
                 IconButton(
-                    onClick = {
-                        try {
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "${currentArticle.title}\n\n${if (isBn) "নিউজহাব বিডি তে পড়ুন:" else "Read more on NewsHub BD:"}\n${currentArticle.articleUrl}"
-                                )
-                                type = "text/plain"
-                            }
-                            val shareIntent = Intent.createChooser(sendIntent, if (isBn) "সংবাদটি শেয়ার করুন" else "Share Article")
-                            context.startActivity(shareIntent)
-                        } catch (_: Exception) {}
-                    },
+                    onClick = { ShareHelper.shareArticle(context, currentArticle, isBn) },
                     modifier = Modifier.testTag("article_share_btn")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Share,
-                        contentDescription = "Share",
+                        contentDescription = if (isBn) "সংবাদটি শেয়ার করুন" else "Share Article",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -143,18 +149,35 @@ fun ArticleDetailScreen(
             )
         )
 
+        // Reading progress bar that fills up smoothly as user scrolls down
+        LinearProgressIndicator(
+            progress = { animatedReadingProgress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.5.dp)
+                .testTag("article_reading_progress_bar"),
+            color = EmeraldPrimary,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            gapSize = 0.dp,
+            drawStopIndicator = {}
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(16.dp)
         ) {
             // Hero Article Image
-            AsyncImage(
-                model = ImageRequest.Builder(context)
+            val heroRequest = remember(context, currentArticle.imageUrl) {
+                ImageRequest.Builder(context)
                     .data(currentArticle.imageUrl)
+                    .size(720, 440)
                     .crossfade(true)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                model = heroRequest,
                 contentDescription = currentArticle.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -238,16 +261,20 @@ fun ArticleDetailScreen(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         if (!publisherLogoUrl.isNullOrBlank()) {
+                            val logoRequest = remember(context, publisherLogoUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(publisherLogoUrl)
+                                    .size(64)
+                                    .crossfade(false)
+                                    .build()
+                            }
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
                                 color = Color.White,
                                 modifier = Modifier.size(16.dp)
                             ) {
                                 AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(publisherLogoUrl)
-                                        .crossfade(true)
-                                        .build(),
+                                    model = logoRequest,
                                     contentDescription = currentArticle.newspaperName,
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.fillMaxSize().padding(1.dp)
@@ -292,8 +319,9 @@ fun ArticleDetailScreen(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 ),
-                border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                 )
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -361,4 +389,9 @@ fun ArticleDetailScreen(
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
+}
+
+internal fun calculateReadingProgress(scrollValue: Int, maxScrollValue: Int): Float {
+    if (maxScrollValue <= 0 || maxScrollValue == Int.MAX_VALUE) return 0f
+    return (scrollValue.toFloat() / maxScrollValue.toFloat()).coerceIn(0f, 1f)
 }

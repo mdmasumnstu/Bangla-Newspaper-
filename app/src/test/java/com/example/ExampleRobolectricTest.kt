@@ -175,4 +175,82 @@ class ExampleRobolectricTest {
     val zee24Logo = com.example.util.TvChannelLogos.getLogoUrl(zee24)
     org.junit.Assert.assertTrue("Must resolve real Zee 24 Ghanta logo", zee24Logo.startsWith("http"))
   }
+
+  @Test
+  fun `verify zero duplicate newspaper ids and category ordering`() {
+    val allPapers = com.example.data.model.NewspaperDataSource.allNewspapers
+    val uniqueIds = allPapers.map { it.id }.toSet()
+    assertEquals("All newspaper IDs must be unique", allPapers.size, uniqueIds.size)
+
+    // Verify NewspaperCategory.INDIAN immediately follows NewspaperCategory.LOCAL
+    val categories = com.example.data.model.NewspaperCategory.entries
+    val localIndex = categories.indexOf(com.example.data.model.NewspaperCategory.LOCAL)
+    val indianIndex = categories.indexOf(com.example.data.model.NewspaperCategory.INDIAN)
+    assertEquals(localIndex + 1, indianIndex)
+
+    // Verify all TV channels resolve back to their owning category via O(1) lookup
+    com.example.ui.screens.TvChannelCategory.entries.forEach { category ->
+      category.channelIds.forEach { id ->
+        assertEquals(category, com.example.ui.screens.TvChannelCategory.findCategory(id))
+      }
+    }
+  }
+
+  @Test
+  fun `verify ShareHelper builds valid Android ShareIntent for articles`() {
+    val sampleArticle = com.example.data.local.entity.ArticleEntity(
+      id = "share_test_1",
+      title = "Bangladesh Wins Cricket Series",
+      description = "Historic victory in Dhaka",
+      content = "Full match report...",
+      imageUrl = "https://example.com/img.jpg",
+      articleUrl = "https://www.prothomalo.com/sports/cricket/123",
+      newspaperId = "prothom_alo",
+      newspaperName = "Prothom Alo",
+      newspaperBanglaName = "প্রথম আলো",
+      category = "Sports",
+      publishedAt = 1_700_000_000_000L,
+      formattedTime = "10m ago"
+    )
+
+    val sendIntent = com.example.util.ShareHelper.buildArticleSendIntent(sampleArticle, isBangla = false)
+    assertEquals(android.content.Intent.ACTION_SEND, sendIntent.action)
+    assertEquals("text/plain", sendIntent.type)
+    assertEquals(sampleArticle.title, sendIntent.getStringExtra(android.content.Intent.EXTRA_SUBJECT))
+    assertEquals(sampleArticle.title, sendIntent.getStringExtra(android.content.Intent.EXTRA_TITLE))
+    val shareText = sendIntent.getStringExtra(android.content.Intent.EXTRA_TEXT)!!
+    org.junit.Assert.assertTrue(shareText.contains(sampleArticle.title))
+    org.junit.Assert.assertTrue(shareText.contains(sampleArticle.newspaperName))
+    org.junit.Assert.assertTrue(shareText.contains(sampleArticle.articleUrl))
+
+    val chooserIntent = com.example.util.ShareHelper.buildArticleChooserIntent(sampleArticle, isBangla = true)
+    assertEquals(android.content.Intent.ACTION_CHOOSER, chooserIntent.action)
+    val wrappedIntent = chooserIntent.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)
+    org.junit.Assert.assertNotNull(wrappedIntent)
+    assertEquals(android.content.Intent.ACTION_SEND, wrappedIntent?.action)
+  }
+
+  @Test
+  fun `verify article reading progress calculation`() {
+    assertEquals(0f, com.example.ui.screens.calculateReadingProgress(0, 1000), 0.001f)
+    assertEquals(0.5f, com.example.ui.screens.calculateReadingProgress(500, 1000), 0.001f)
+    assertEquals(1f, com.example.ui.screens.calculateReadingProgress(1000, 1000), 0.001f)
+    assertEquals(1f, com.example.ui.screens.calculateReadingProgress(1200, 1000), 0.001f)
+    assertEquals(0f, com.example.ui.screens.calculateReadingProgress(0, 0), 0.001f)
+    assertEquals(0f, com.example.ui.screens.calculateReadingProgress(10, Int.MAX_VALUE), 0.001f)
+  }
+
+  @Test
+  fun `verify WebView render process gone handler recovers safely`() {
+    var cleanedUp = false
+    var recovered = false
+    val handled = com.example.ui.screens.handleWebViewRenderProcessGone(
+      deadView = null,
+      onCleanupActiveView = { cleanedUp = true },
+      onRecover = { recovered = true }
+    )
+    org.junit.Assert.assertTrue("Must return true so app does not crash", handled)
+    org.junit.Assert.assertTrue("Must clear dead WebView reference", cleanedUp)
+    org.junit.Assert.assertTrue("Must trigger recovery callback", recovered)
+  }
 }

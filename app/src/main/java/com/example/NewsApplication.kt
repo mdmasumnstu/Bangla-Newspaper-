@@ -21,10 +21,11 @@ class NewsApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
-        // Pre-warm database instance in background thread immediately
+        // Pre-warm database and in-memory catalog indexes in background thread immediately
         appScope.launch {
             try {
                 NewsRepository.getInstance(this@NewsApplication)
+                com.example.data.model.NewspaperDataSource.allNewspapers
             } catch (_: Exception) {}
         }
     }
@@ -33,17 +34,17 @@ class NewsApplication : Application(), ImageLoaderFactory {
         return ImageLoader.Builder(this)
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.08) // 8% memory cache to keep RAM ultra lean
+                    .maxSizePercent(0.12) // 12% memory cache keeps scrolled logos hot without excessive RAM
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(8L * 1024 * 1024) // 8 MB max disk cache to minimize storage bloat
+                    .maxSizeBytes(12L * 1024 * 1024) // 12 MB disk cache for favicons & thumbnails
                     .build()
             }
             .respectCacheHeaders(false)
-            .crossfade(true)
+            .crossfade(false)
             .build()
     }
 }
